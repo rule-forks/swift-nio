@@ -18,6 +18,18 @@
 import PackageDescription
 
 let kernelThread: PackageDescription.Target.Dependency = .product(name: "Kernel Thread", package: "kernel")
+// The platforms that have rule.codes' `Kernel.Event.Source`, over epoll or kqueue.
+let eventSourcePlatforms: [Platform] = [.macOS, .iOS, .tvOS, .watchOS, .visionOS, .macCatalyst, .linux]
+let kernelEvent: PackageDescription.Target.Dependency = .product(
+    name: "Kernel Event",
+    package: "kernel",
+    condition: .when(platforms: eventSourcePlatforms)
+)
+let kernelDescriptor: PackageDescription.Target.Dependency = .product(
+    name: "POSIX Kernel Descriptor",
+    package: "posix",
+    condition: .when(platforms: eventSourcePlatforms)
+)
 let base64: PackageDescription.Target.Dependency = .product(name: "IETF RFC 4648", package: "ietf-rfc-4648")
 let byte: PackageDescription.Target.Dependency = .product(name: "Byte", package: "byte")
 let cardinal: PackageDescription.Target.Dependency = .product(name: "Cardinal", package: "cardinal")
@@ -125,6 +137,8 @@ let package = Package(
                 "NIOCore",
                 "_NIODataStructures",
                 "CNIOPosix",
+                kernelEvent,
+                kernelDescriptor,
             ],
             exclude: includePrivacyManifest ? ["CMakeLists.txt"] : ["CMakeLists.txt", "PrivacyInfo.xcprivacy"],
             resources: includePrivacyManifest ? [.copy("PrivacyInfo.xcprivacy")] : [],
@@ -671,6 +685,7 @@ package.dependencies += [
     .package(url: "https://github.com/rule-codes/ietf-rfc-9112", branch: "main", traits: ["Coder"]),
     .package(url: "https://github.com/rule-codes/ietf-rfc-4648", branch: "main"),
     .package(url: "https://github.com/rule-codes/kernel", branch: "main"),
+    .package(url: "https://github.com/rule-codes/posix", branch: "main"),
     .package(url: "https://github.com/rule-codes/ietf-rfc-6455", branch: "main"),
     .package(url: "https://github.com/rule-codes/nist-fips-180", branch: "main"),
     .package(url: "https://github.com/rule-codes/ietf-rfc-8446", branch: "main"),

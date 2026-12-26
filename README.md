@@ -2,7 +2,7 @@ Building this package gives a work under the AGPL 3.0 (`LICENSE`) or under rule.
 
 A fork of `apple/swift-nio`. Not affiliated with `apple`.
 
-The API of Apple's [swift-nio](https://github.com/apple/swift-nio) 2.106.1. The fork is in preparation: the first three of eight steps are done.
+The API of Apple's [swift-nio](https://github.com/apple/swift-nio) 2.106.1. The fork is in preparation: the first four of eight steps are done.
 
 | Apple's name | What gives it here |
 |---|---|
@@ -11,6 +11,7 @@ The API of Apple's [swift-nio](https://github.com/apple/swift-nio) 2.106.1. The 
 | `Deque` | [rule-forks/swift-collections](https://github.com/rule-forks/swift-collections) |
 | the WebSocket frame header and the accept key | rule.codes' [IETF RFC 6455](https://github.com/rule-codes/ietf-rfc-6455) and [NIST FIPS 180](https://github.com/rule-codes/nist-fips-180) |
 | the ClientHello and server name of `SNIHandler` | rule.codes' [IETF RFC 8446](https://github.com/rule-codes/ietf-rfc-8446) and [IETF RFC 6066](https://github.com/rule-codes/ietf-rfc-6066) |
+| the selector of `NIOPosix` over epoll and kqueue | `Kernel.Event.Source` of [kernel](https://github.com/rule-codes/kernel); the event loop above it is Apple's |
 | the deprecated atomics | Apple's code, see below |
 | the rest | Apple's code, see below |
 
@@ -59,7 +60,12 @@ The accept key of the WebSocket handshake is hashed by `rule-codes/nist-fips-180
 - `Sources/NIOFoundationCompat`: conversions of NIO types for Foundation
 - `Sources/NIOFoundationEssentialsCompat`: conversions of NIO types for Foundation
 - `Sources/NIOHTTP1`: NIO's HTTP types and handlers, and the framing headers it chooses. `HTTPDecoder.swift` reads and `HTTPEncoder.swift` writes through `ietf-rfc-9112`
-- `Sources/NIOPosix`: the selector, sockets, resolver and threads; later steps take them over rule.codes
+- `Sources/NIOPosix`: the event loop, sockets, resolver and threads; later steps take the last three over rule.codes. On Linux and Apple's platforms the selector stands on `Kernel.Event.Source`, in `SelectorSource.swift`
+- `Sources/NIOPosix/SelectorWSAPoll.swift`: the selector on Windows. `Kernel.Event.Source` is made of epoll and kqueue and does not serve Windows
+- `Sources/NIOPosix/SelectorEpoll.swift`: the selector on Android, for which kernel builds no `Kernel.Event.Source`
+- `Sources/NIOPosix/SelectorKqueue.swift`: the selector on OpenBSD, for which kernel builds no `Kernel.Event.Source`
+- `Sources/NIOPosix/SelectorUring.swift`: the io_uring selector, built only with `-DSWIFTNIO_USE_IO_URING` and liburing. It changes the events of a running multishot poll in place; the readiness operation of `Kernel.Completion` can only be cancelled and submitted again, so this stays Apple's
+- `Sources/NIOPosix/LinuxUring.swift`: the liburing calls of that selector
 - `Sources/NIOTLS`: NIO's handlers for protocol negotiation, and the buffering of `SNIHandler` around the parsers of rule.codes
 - `Sources/NIOTestUtils`: NIO's test helpers, over its own model
 - `Sources/NIOWebSocket`: NIO's WebSocket handlers, frame type, masking and upgraders. The frame header is read and written through `ietf-rfc-6455`

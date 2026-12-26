@@ -132,6 +132,7 @@ extension UInt64 {
     }
 }
 
+#if os(Android)
 extension Selector: _SelectorBackendProtocol {
     func initialiseState0() throws {
         self.selectorFD = try Epoll.epoll_create(size: 128)
@@ -340,6 +341,7 @@ extension Selector: _SelectorBackendProtocol {
         }
     }
 }
+#endif
 
 #endif
 

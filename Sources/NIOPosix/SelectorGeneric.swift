@@ -23,6 +23,10 @@ import CNIOLinux
 import WinSDK
 #endif
 
+#if canImport(Darwin) || (os(Linux) && !SWIFTNIO_USE_IO_URING)
+import Kernel_Event
+#endif
+
 @usableFromInline
 internal enum SelectorLifecycleState: Sendable {
     case open
@@ -186,7 +190,17 @@ internal class Selector<R: Registration> {
     var selectorFD: CInt = -1  // -1 == we're closed
 
     // Here we add the stored properties that are used by the specific backends
-    #if canImport(Darwin) || os(OpenBSD)
+    #if canImport(Darwin) || (os(Linux) && !SWIFTNIO_USE_IO_URING)
+    var source: Kernel.Event.Source?
+    var wakeupChannel: Kernel.Wakeup.Channel?
+    var sourceIDs = [CInt: Kernel.Event.ID]()
+    var sourceDescriptors = [Kernel.Event.ID: CInt]()
+    var readyEvents = [Kernel.Event](repeating: .empty, count: 256)
+    #if os(Linux)
+    var timer = Kernel.Event.ID(_unchecked: 0)
+    var earliestTimer: NIODeadline = .distantFuture
+    #endif
+    #elseif os(OpenBSD)
     @usableFromInline
     typealias EventType = kevent
     #elseif os(Linux) || os(Android)
@@ -241,10 +255,12 @@ internal class Selector<R: Registration> {
     #error("Unsupported platform, no suitable selector backend (we need kqueue or epoll support)")
     #endif
 
+    #if !(canImport(Darwin) || (os(Linux) && !SWIFTNIO_USE_IO_URING))
     @usableFromInline
     var events: UnsafeMutablePointer<EventType>
     @usableFromInline
     var eventsCapacity = 64
+    #endif
 
     internal func testsOnly_withUnsafeSelectorFD<T>(_ body: (CInt) throws -> T) throws -> T {
         assert(!self.myThread.isCurrentSlow)
@@ -260,7 +276,9 @@ internal class Selector<R: Registration> {
         precondition(thread.isCurrentSlow)
         self.myThread = thread
         self.lifecycleState = .closed
+        #if !(canImport(Darwin) || (os(Linux) && !SWIFTNIO_USE_IO_URING))
         self.events = Selector.allocateEventsArray(capacity: self.eventsCapacity)
+        #endif
         try self.initialiseState0()
     }
 
@@ -269,9 +287,12 @@ internal class Selector<R: Registration> {
         assert(self.registrations.count == 0, "left-over registrations: \(self.registrations)")
         assert(self.lifecycleState == .closed, "Selector \(self.lifecycleState) (expected .closed) on deinit")
         assert(self.selectorFD == -1, "self.selectorFD == \(self.selectorFD) on Selector deinit, forgot close?")
+        #if !(canImport(Darwin) || (os(Linux) && !SWIFTNIO_USE_IO_URING))
         Selector.deallocateEventsArray(events: self.events, capacity: self.eventsCapacity)
+        #endif
     }
 
+    #if !(canImport(Darwin) || (os(Linux) && !SWIFTNIO_USE_IO_URING))
     @inlinable
     internal static func allocateEventsArray(capacity: Int) -> UnsafeMutablePointer<EventType> {
         let events: UnsafeMutablePointer<EventType> = UnsafeMutablePointer.allocate(capacity: capacity)
@@ -297,6 +318,7 @@ internal class Selector<R: Registration> {
         self.eventsCapacity = ready << 1
         self.events = Selector.allocateEventsArray(capacity: self.eventsCapacity)
     }
+    #endif
 
     /// Register `Selectable` on the `Selector`.
     ///

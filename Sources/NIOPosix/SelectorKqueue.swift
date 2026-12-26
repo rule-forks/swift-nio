@@ -108,6 +108,7 @@ extension SelectorRegistrationID {
     }
 }
 
+#if os(OpenBSD)
 // this is deliberately not thread-safe, only the wakeup() function may be called unprotectedly
 extension Selector: _SelectorBackendProtocol {
     @inlinable
@@ -380,6 +381,8 @@ extension Selector: _SelectorBackendProtocol {
         }
     }
 }
+
+#endif
 
 extension kevent {
     /// Update a kevent for a given filter, file descriptor, and set of flags.

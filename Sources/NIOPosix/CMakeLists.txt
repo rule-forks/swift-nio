@@ -54,6 +54,7 @@ add_library(NIOPosix
   "SelectorEpoll.swift"
   "SelectorGeneric.swift"
   "SelectorKqueue.swift"
+  "SelectorSource.swift"
   "SelectorUring.swift"
   "SelectorWSAPoll.swift"
   "ServerSocket.swift"
