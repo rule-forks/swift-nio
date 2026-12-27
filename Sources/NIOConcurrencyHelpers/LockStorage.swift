@@ -22,13 +22,17 @@ final class LockStorage<Value> {
     @usableFromInline
     var value: Value
 
-    let mutex: Kernel.Thread.Mutex
+    #if DEBUG && !os(Windows)
+        let mutex: Kernel.Thread.Mutex.Checked
+    #else
+        let mutex: Kernel.Thread.Mutex
+    #endif
 
     @usableFromInline
     init(value: Value) {
         self.value = value
         #if DEBUG && !os(Windows)
-            self.mutex = Kernel.Thread.Mutex(kind: .errorChecking)
+            self.mutex = Kernel.Thread.Mutex.Checked()
         #else
             self.mutex = Kernel.Thread.Mutex()
         #endif
@@ -44,12 +48,28 @@ extension LockStorage {
 
     @usableFromInline
     func lock() {
-        self.mutex.lock()
+        #if DEBUG && !os(Windows)
+            do throws(Kernel.Thread.Mutex.Lock.Error) {
+                try self.mutex.lock()
+            } catch {
+                preconditionFailure("\(#function) failed in pthread_mutex: \(error)")
+            }
+        #else
+            self.mutex.lock()
+        #endif
     }
 
     @usableFromInline
     func unlock() {
-        self.mutex.unlock()
+        #if DEBUG && !os(Windows)
+            do throws(Kernel.Thread.Mutex.Lock.Error) {
+                try self.mutex.unlock()
+            } catch {
+                preconditionFailure("\(#function) failed in pthread_mutex: \(error)")
+            }
+        #else
+            self.mutex.unlock()
+        #endif
     }
 
     @inlinable

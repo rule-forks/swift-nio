@@ -12,5 +12,14 @@ struct `NIOLock misuse` {
             NIOLock().unlock()
         }
     }
+
+    @Test
+    func `locking a lock twice from one thread traps in a debug build`() async {
+        await #expect(processExitsWith: .failure) {
+            let lock = NIOLock()
+            lock.lock()
+            lock.lock()
+        }
+    }
     #endif
 }
