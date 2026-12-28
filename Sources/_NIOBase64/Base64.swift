@@ -21,7 +21,7 @@ extension String {
     /// Base64 encode a collection of UInt8 to a string, without the use of Foundation.
     @available(*, deprecated, message: "This API was unintentionally made public.")
     @inlinable
-    public init<Buffer: Collection>(base64Encoding bytes: Buffer) where Buffer.Element == UInt8 {
+    public init<Buffer: Swift.Collection>(base64Encoding bytes: Buffer) where Buffer.Element == UInt8 {
         self.init(_base64Encoding: bytes)
     }
 
@@ -33,7 +33,7 @@ extension String {
 
     /// Base64 encode a collection of UInt8 to a string, without the use of Foundation.
     @inlinable
-    public init<Buffer: Collection>(_base64Encoding bytes: Buffer) where Buffer.Element == UInt8 {
+    public init<Buffer: Swift.Collection>(_base64Encoding bytes: Buffer) where Buffer.Element == UInt8 {
         self = Base64.encode(bytes: bytes)
     }
 
@@ -52,7 +52,7 @@ public enum Base64Error: Error {
 internal enum Base64: Sendable {
 
     @inlinable
-    static func encode<Buffer: Collection>(bytes: Buffer) -> String where Buffer.Element == UInt8 {
+    static func encode<Buffer: Swift.Collection>(bytes: Buffer) -> String where Buffer.Element == UInt8 {
         var string = String()
         string.reserveCapacity((bytes.count + 2) / 3 * 4)
         IETF.RFC.`4648`.Base64.encode(bytes.lazy.map { Byte($0) }, into: &string)

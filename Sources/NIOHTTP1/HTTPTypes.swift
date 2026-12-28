@@ -286,7 +286,7 @@ public struct HTTPHeaders: CustomStringConvertible, ExpressibleByDictionaryLiter
     }
 
     @inlinable
-    public mutating func add<S: Sequence>(contentsOf other: S) where S.Element == (String, String) {
+    public mutating func add<S: Swift.Sequence>(contentsOf other: S) where S.Element == (String, String) {
         self.headers.reserveCapacity(self.headers.count + other.underestimatedCount)
         for (name, value) in other {
             self.add(name: name, value: value)
