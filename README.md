@@ -19,6 +19,7 @@ The API of Apple's [swift-nio](https://github.com/apple/swift-nio) 2.106.1. The 
 | the value of a `ThreadSpecificVariable` | `Kernel.Thread.Local` of [kernel](https://github.com/rule-codes/kernel) |
 | starting, joining, naming and comparing the threads of `NIOPosix`, and pinning them to CPUs | `Kernel.Thread` of [kernel](https://github.com/rule-codes/kernel); the thread pool over them is Apple's |
 | `FilePath`, `FileDescriptor`, `FilePermissions` and `Errno`, which the file system re-exports from `SystemPackage` | [rule-forks/swift-system](https://github.com/rule-forks/swift-system) |
+| the file system's `fchmod`, `fsync`, `mkdir`, `symlink`, `symlinkat`, `rename`, `linkat`, `unlink` and `unlinkat` | [iso-9945](https://github.com/rule-codes/iso-9945), on Linux and Apple's platforms |
 | the deprecated atomics | Apple's code, see below |
 | the rest | Apple's code, see below |
 
@@ -63,7 +64,7 @@ A thread name longer than the system allows is cut to the longest whole characte
 - `Sources/NIO`: the umbrella re-export
 - `Sources/NIOCore`: NIO's own model: event loops, futures, channels, the pipeline and ByteBuffer
 - `Sources/NIOEmbedded`: NIO's embedded loop and channel, over its own model
-- `Sources/NIOFS`: the file system over `rule-forks/swift-system`; its own system calls and file operations are not over rule.codes yet
+- `Sources/NIOFS`: the file system over `rule-forks/swift-system`; its system calls without a match in rule.codes (`openat`, `stat`, `link`, `readlink`, extended attributes, directory and tree walks among them) and its file operations are Apple's
 - `Sources/NIOFSFoundationCompat`: conversions of NIO types for Foundation
 - `Sources/NIOFileSystem`: the re-export of the file system
 - `Sources/NIOFoundationCompat`: conversions of NIO types for Foundation
@@ -89,7 +90,7 @@ A thread name longer than the system allows is cut to the longest whole characte
 - `Sources/NIOWebSocket`: NIO's WebSocket handlers, frame type, masking and upgraders. The frame header is read and written through `ietf-rfc-6455`
 - `Sources/_NIOConcurrency`: an empty compatibility module
 - `Sources/_NIODataStructures`: NIO's heap and priority queue; a later step judges them against rule.codes
-- `Sources/_NIOFileSystem`: the file system's older copy, over `rule-forks/swift-system`; its own system calls and file operations are not over rule.codes yet
+- `Sources/_NIOFileSystem`: the file system's older copy, kept as `NIOFS` is
 - `Sources/_NIOFileSystemFoundationCompat`: conversions of NIO types for Foundation
 
 ## License

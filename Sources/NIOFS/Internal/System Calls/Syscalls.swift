@@ -12,7 +12,16 @@
 //
 //===----------------------------------------------------------------------===//
 
+// Changed by rule.codes: on Linux and Apple's platforms the calls that change a file, a link or a folder
+// stand on `ISO 9945` of rule-codes/iso-9945, which makes the same system calls.
+
 import SystemPackage
+
+#if canImport(Darwin) || canImport(Glibc) || canImport(Musl)
+@_spi(Syscall) internal import ISO_9945_Kernel_Directory
+@_spi(Syscall) internal import ISO_9945_Kernel_File
+internal import Error
+#endif
 
 #if canImport(Darwin)
 import Darwin
@@ -26,6 +35,17 @@ import CNIOLinux
 #elseif canImport(Android)
 @preconcurrency import Android
 import CNIOLinux
+#endif
+
+#if canImport(Darwin) || canImport(Glibc) || canImport(Musl)
+private func bytes(_ path: UnsafePointer<CInterop.PlatformChar>) -> UnsafePointer<UInt8> {
+    unsafe UnsafeRawPointer(path).assumingMemoryBound(to: UInt8.self)
+}
+
+private func refused(_ number: Int32?) -> CInt {
+    Errno._current = Errno(rawValue: number ?? EINVAL)
+    return -1
+}
 #endif
 
 // MARK: - system
@@ -108,7 +128,16 @@ internal func system_fchmod(
         return mock(fd, mode)
     }
     #endif
+    #if canImport(Darwin) || canImport(Glibc) || canImport(Musl)
+    do throws(ISO.`9945`.Kernel.File.Attributes.Error) {
+        try ISO.`9945`.Kernel.File.Attributes.set(.init(rawValue: UInt16(truncatingIfNeeded: mode)), fd: fd)
+        return 0
+    } catch {
+        return refused(error.code.posix)
+    }
+    #else
     return fchmod(fd, mode)
+    #endif
 }
 
 /// fsync(2): Synchronize modifications to a file to permanent storage
@@ -120,7 +149,16 @@ internal func system_fsync(
         return mock(fd)
     }
     #endif
+    #if canImport(Darwin) || canImport(Glibc) || canImport(Musl)
+    do throws(ISO.`9945`.Kernel.File.Flush.Error) {
+        try ISO.`9945`.Kernel.File.Flush.fsync(fd: fd)
+        return 0
+    } catch {
+        return refused(error.code.posix)
+    }
+    #else
     return fsync(fd)
+    #endif
 }
 
 /// mkdir(2): Make a directory file
@@ -133,7 +171,15 @@ internal func system_mkdir(
         return mock(path, mode)
     }
     #endif
+    #if canImport(Darwin) || canImport(Glibc) || canImport(Musl)
+    return unsafe ISO.`9945`.Kernel.Directory.Create.mkdirat(
+        descriptor: AT_FDCWD,
+        path: bytes(path),
+        permissions: .init(rawValue: UInt16(truncatingIfNeeded: mode))
+    )
+    #else
     return mkdir(path, mode)
+    #endif
 }
 
 /// symlink(2): Make symolic link to a file
@@ -146,7 +192,20 @@ internal func system_symlink(
         return mock(destination, source)
     }
     #endif
+    #if canImport(Darwin) || canImport(Glibc) || canImport(Musl)
+    do throws(ISO.`9945`.Kernel.Link.Symbolic.Error) {
+        try unsafe ISO.`9945`.Kernel.Link.Symbolic.create(
+            target: bytes(destination),
+            relativeToFd: AT_FDCWD,
+            linkPath: bytes(source)
+        )
+        return 0
+    } catch {
+        return refused(error.code.posix)
+    }
+    #else
     return symlink(destination, source)
+    #endif
 }
 
 /// symlinkat(2): Make symbolic link to a file relative to directory file descriptor
@@ -160,7 +219,20 @@ internal func system_symlinkat(
         return mock(destination, dirfd, source)
     }
     #endif
+    #if canImport(Darwin) || canImport(Glibc) || canImport(Musl)
+    do throws(ISO.`9945`.Kernel.Link.Symbolic.Error) {
+        try unsafe ISO.`9945`.Kernel.Link.Symbolic.create(
+            target: bytes(destination),
+            relativeToFd: dirfd,
+            linkPath: bytes(source)
+        )
+        return 0
+    } catch {
+        return refused(error.code.posix)
+    }
+    #else
     return symlinkat(destination, dirfd, source)
+    #endif
 }
 
 /// readlink(2): Read value of a symolic link
@@ -277,7 +349,16 @@ internal func system_rename(
         return mock(old, new)
     }
     #endif
+    #if canImport(Darwin) || canImport(Glibc) || canImport(Musl)
+    do throws(ISO.`9945`.Kernel.File.Move.Error) {
+        try unsafe ISO.`9945`.Kernel.File.Move.move(from: bytes(old), to: bytes(new))
+        return 0
+    } catch {
+        return refused(error.code.posix)
+    }
+    #else
     return rename(old, new)
+    #endif
 }
 
 #if canImport(Darwin)
@@ -342,7 +423,22 @@ internal func system_linkat(
         return mock(oldFD, old, newFD, new, flags)
     }
     #endif
+    #if canImport(Darwin) || canImport(Glibc) || canImport(Musl)
+    do throws(ISO.`9945`.Kernel.Link.Error) {
+        try unsafe ISO.`9945`.Kernel.Link.create(
+            fromFd: oldFD,
+            existingPath: bytes(old),
+            atFd: newFD,
+            linkPath: bytes(new),
+            flags: flags
+        )
+        return 0
+    } catch {
+        return refused(error.code.posix)
+    }
+    #else
     return linkat(oldFD, old, newFD, new, flags)
+    #endif
 }
 #endif
 
@@ -368,7 +464,16 @@ internal func system_unlink(
         return mock(path)
     }
     #endif
+    #if canImport(Darwin) || canImport(Glibc) || canImport(Musl)
+    do throws(ISO.`9945`.Kernel.File.Delete.Error) {
+        try unsafe ISO.`9945`.Kernel.File.Delete.delete(fd: AT_FDCWD, path: bytes(path))
+        return 0
+    } catch {
+        return refused(error.code.posix)
+    }
+    #else
     return unlink(path)
+    #endif
 }
 
 /// unlinkat(2): Remove a directory entry relative to a directory file descriptor
@@ -382,7 +487,16 @@ internal func system_unlinkat(
         return mock(fd, path, flags)
     }
     #endif
+    #if canImport(Darwin) || canImport(Glibc) || canImport(Musl)
+    do throws(ISO.`9945`.Kernel.File.Delete.Error) {
+        try unsafe ISO.`9945`.Kernel.File.Delete.delete(fd: fd, path: bytes(path), flags: flags)
+        return 0
+    } catch {
+        return refused(error.code.posix)
+    }
+    #else
     return unlinkat(fd, path, flags)
+    #endif
 }
 
 #if canImport(Glibc) || canImport(Musl) || canImport(Android)

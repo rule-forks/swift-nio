@@ -24,6 +24,18 @@ let kernel: PackageDescription.Target.Dependency = .product(
     condition: .when(platforms: [.macOS, .iOS, .tvOS, .watchOS, .visionOS, .macCatalyst, .linux])
 )
 let kernelThread: PackageDescription.Target.Dependency = .product(name: "Kernel Thread", package: "kernel")
+// The file system's own system calls, for the platforms whose C library rule.codes' `ISO 9945` stands on.
+let posixFile: PackageDescription.Target.Dependency = .product(
+    name: "ISO 9945 Kernel File",
+    package: "iso-9945",
+    condition: .when(platforms: [.macOS, .iOS, .tvOS, .watchOS, .visionOS, .macCatalyst, .linux])
+)
+let posixDirectory: PackageDescription.Target.Dependency = .product(
+    name: "ISO 9945 Kernel Directory",
+    package: "iso-9945",
+    condition: .when(platforms: [.macOS, .iOS, .tvOS, .watchOS, .visionOS, .macCatalyst, .linux])
+)
+let posixErrors: PackageDescription.Target.Dependency = .product(name: "Error", package: "error")
 // The platforms that have rule.codes' `Kernel.Event.Source`, over epoll or kqueue.
 let eventSourcePlatforms: [Platform] = [.macOS, .iOS, .tvOS, .watchOS, .visionOS, .macCatalyst, .linux]
 let kernelEvent: PackageDescription.Target.Dependency = .product(
@@ -326,6 +338,9 @@ let package = Package(
                 "CNIOWindows",
                 swiftCollections,
                 swiftSystem,
+                posixFile,
+                posixDirectory,
+                posixErrors,
             ],
             path: "Sources/NIOFS",
             exclude: includePrivacyManifest ? ["CMakeLists.txt"] : ["CMakeLists.txt", "PrivacyInfo.xcprivacy"],
@@ -355,6 +370,9 @@ let package = Package(
                 "CNIOWindows",
                 swiftCollections,
                 swiftSystem,
+                posixFile,
+                posixDirectory,
+                posixErrors,
             ],
             path: "Sources/_NIOFileSystem",
             exclude: includePrivacyManifest ? ["CMakeLists.txt"] : ["CMakeLists.txt", "PrivacyInfo.xcprivacy"],
@@ -707,6 +725,8 @@ package.dependencies += [
     .package(url: "https://github.com/rule-codes/ietf-rfc-4648", branch: "main"),
     .package(url: "https://github.com/rule-codes/kernel", branch: "main"),
     .package(url: "https://github.com/rule-codes/posix", branch: "main"),
+    .package(url: "https://github.com/rule-codes/iso-9945", branch: "main", traits: ["File", "Directory"]),
+    .package(url: "https://github.com/rule-codes/error", branch: "main"),
     .package(url: "https://github.com/rule-codes/domain-name-system", branch: "main", traits: ["ISO_9945"]),
     .package(url: "https://github.com/rule-codes/ietf-rfc-6455", branch: "main"),
     .package(url: "https://github.com/rule-codes/nist-fips-180", branch: "main"),
