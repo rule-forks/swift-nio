@@ -36,6 +36,16 @@ let kernelDescriptor: PackageDescription.Target.Dependency = .product(
     package: "posix",
     condition: .when(platforms: eventSourcePlatforms)
 )
+let resolver: PackageDescription.Target.Dependency = .product(
+    name: "Domain Name System",
+    package: "domain-name-system",
+    condition: .when(platforms: eventSourcePlatforms)
+)
+let systemResolver: PackageDescription.Target.Dependency = .product(
+    name: "Domain Name System ISO 9945",
+    package: "domain-name-system",
+    condition: .when(platforms: eventSourcePlatforms)
+)
 let base64: PackageDescription.Target.Dependency = .product(name: "IETF RFC 4648", package: "ietf-rfc-4648")
 let byte: PackageDescription.Target.Dependency = .product(name: "Byte", package: "byte")
 let cardinal: PackageDescription.Target.Dependency = .product(name: "Cardinal", package: "cardinal")
@@ -147,6 +157,9 @@ let package = Package(
                 kernel,
                 kernelEvent,
                 kernelDescriptor,
+                kernelThread,
+                resolver,
+                systemResolver,
             ],
             exclude: includePrivacyManifest ? ["CMakeLists.txt"] : ["CMakeLists.txt", "PrivacyInfo.xcprivacy"],
             resources: includePrivacyManifest ? [.copy("PrivacyInfo.xcprivacy")] : [],
@@ -694,6 +707,7 @@ package.dependencies += [
     .package(url: "https://github.com/rule-codes/ietf-rfc-4648", branch: "main"),
     .package(url: "https://github.com/rule-codes/kernel", branch: "main"),
     .package(url: "https://github.com/rule-codes/posix", branch: "main"),
+    .package(url: "https://github.com/rule-codes/domain-name-system", branch: "main", traits: ["ISO_9945"]),
     .package(url: "https://github.com/rule-codes/ietf-rfc-6455", branch: "main"),
     .package(url: "https://github.com/rule-codes/nist-fips-180", branch: "main"),
     .package(url: "https://github.com/rule-codes/ietf-rfc-8446", branch: "main"),

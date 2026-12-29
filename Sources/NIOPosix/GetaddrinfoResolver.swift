@@ -12,9 +12,18 @@
 //
 //===----------------------------------------------------------------------===//
 
+// Changed by rule.codes: on Linux and Apple's platforms the lookup is made by `DNS.Resolver.System` of
+// rule-codes/domain-name-system.
+
 #if !os(WASI)
 
 import NIOCore
+
+#if canImport(Darwin) || os(Linux)
+import Domain_Name_System
+import Domain_Name_System_ISO_9945
+import Kernel
+#endif
 
 #if canImport(Dispatch)
 import Dispatch
@@ -47,6 +56,26 @@ import struct WinSDK.ADDRESS_FAMILY
 import struct WinSDK.ADDRINFOW
 import struct WinSDK.SOCKADDR_IN
 import struct WinSDK.SOCKADDR_IN6
+#endif
+
+#if canImport(Darwin) || os(Linux)
+extension Kernel.Socket.Kind {
+    fileprivate init(_ type: NIOBSDSocket.SocketType) {
+        self.init(rawValue: type.rawValue)
+    }
+}
+
+extension CInt {
+    fileprivate init(_ level: NIOBSDSocket.OptionLevel) {
+        self = level.rawValue
+    }
+}
+
+extension NIOBSDSocket.AddressFamily {
+    fileprivate init(_ family: Kernel.Socket.Address.Family) {
+        self.init(rawValue: family.rawValue)
+    }
+}
 #endif
 
 // A thread-specific variable where we store the offload queue if we're on an `SelectableEventLoop`.
@@ -166,6 +195,34 @@ internal final class GetaddrinfoResolver: Resolver, Sendable {
                 }
             }
         }
+        #elseif canImport(Darwin) || os(Linux)
+        let answers: [Kernel.Socket.Address.Info]
+        do throws(Kernel.Socket.Address.Info.Error) {
+            answers = try DNS.Resolver.System.lookup(
+                host: host,
+                service: String(port),
+                hints: .init(
+                    kind: .init(self.aiSocktype),
+                    protocol: .init(self.aiProtocol)
+                )
+            )
+        } catch {
+            self.fail(
+                SocketAddressError.UnknownHost(
+                    host: host,
+                    port: port,
+                    errorCode: Int(error.code),
+                    errorDescription: error.message
+                )
+            )
+            return
+        }
+
+        if answers.isEmpty {
+            self.fail(SocketAddressError.unsupported)
+        } else {
+            self.parseAndPublishResults(answers, host: host)
+        }
         #else
         var info: UnsafeMutablePointer<addrinfo>?
 
@@ -200,6 +257,30 @@ internal final class GetaddrinfoResolver: Resolver, Sendable {
     /// - Parameters:
     ///   - info: The pointer to the first of the `addrinfo` structures in the list.
     ///   - host: The hostname we resolved.
+    #if canImport(Darwin) || os(Linux)
+    private func parseAndPublishResults(_ answers: [Kernel.Socket.Address.Info], host: String) {
+        var v4Results: [SocketAddress] = []
+        var v6Results: [SocketAddress] = []
+
+        for answer in answers {
+            switch NIOBSDSocket.AddressFamily(answer.family) {
+            case .inet:
+                answer.address.withUnsafeBytes { bytes, _ in
+                    v4Results.append(.init(bytes.load(as: sockaddr_in.self), host: host))
+                }
+            case .inet6:
+                answer.address.withUnsafeBytes { bytes, _ in
+                    v6Results.append(.init(bytes.load(as: sockaddr_in6.self), host: host))
+                }
+            default:
+                self.fail(SocketAddressError.unsupported)
+                return
+            }
+        }
+
+        self.publish(v4Results, v6Results)
+    }
+    #else
     #if os(Windows)
     internal typealias CAddrInfo = ADDRINFOW
     #else
@@ -232,9 +313,14 @@ internal final class GetaddrinfoResolver: Resolver, Sendable {
             info = nextInfo
         }
 
+        self.publish(v4Results, v6Results)
+    }
+    #endif
+
+    private func publish(_ v4Results: [SocketAddress], _ v6Results: [SocketAddress]) {
         // Ensure that both futures are succeeded in the same tick
         // to avoid racing and potentially leaking a promise
-        self.loop.execute { [v4Results, v6Results] in
+        self.loop.execute {
             self.v6Future.succeed(v6Results)
             self.v4Future.succeed(v4Results)
         }
@@ -244,7 +330,7 @@ internal final class GetaddrinfoResolver: Resolver, Sendable {
     ///
     /// - Parameters:
     ///   - error: The error encountered during lookup.
-    private func fail(_ error: Error) {
+    private func fail(_ error: any Swift.Error) {
         // Ensure that both futures are succeeded in the same tick
         // to avoid racing and potentially leaking a promise
         self.loop.execute {

@@ -12,9 +12,17 @@
 //
 //===----------------------------------------------------------------------===//
 
+// Changed by rule.codes: on Linux and Apple's platforms a `ThreadSpecificVariable` holds its value in
+// `Kernel.Thread.Local` of rule-codes/kernel.
+
 #if !os(WASI)
 
 import NIOConcurrencyHelpers
+
+#if canImport(Darwin) || os(Linux)
+import Kernel
+import Kernel_Thread
+#endif
 
 #if os(Linux) || os(FreeBSD) || os(Android)
 import CNIOLinux
@@ -224,33 +232,62 @@ public final class ThreadSpecificVariable<Value: AnyObject> {
     // the actual type in there is `Box<(ThreadSpecificVariable<T>, T)>` but we can't use that as C functions can't capture (even types)
     private typealias BoxedType = Box<(AnyObject, AnyObject)>
 
-    internal class Key {
+    #if canImport(Darwin) || os(Linux)
+    private final class Key {
+        private let local: Kernel.Thread.Local<BoxedType>
+
+        init() {
+            do throws(Kernel.Thread.Error) {
+                self.local = try Kernel.Thread.Local()
+            } catch {
+                preconditionFailure("no thread-specific key: \(error)")
+            }
+        }
+
+        var box: BoxedType? {
+            get { self.local.value }
+            set { self.local.value = newValue }
+        }
+    }
+    #else
+    private final class Key {
         private var underlyingKey: ThreadOpsSystem.ThreadSpecificKey
 
-        internal init(destructor: @escaping ThreadOpsSystem.ThreadSpecificKeyDestructor) {
-            self.underlyingKey = ThreadOpsSystem.allocateThreadSpecificValue(destructor: destructor)
+        init() {
+            self.underlyingKey = ThreadOpsSystem.allocateThreadSpecificValue(destructor: {
+                Unmanaged<BoxedType>.fromOpaque(($0 as UnsafeMutableRawPointer?)!).release()
+            })
         }
 
         deinit {
             ThreadOpsSystem.deallocateThreadSpecificValue(self.underlyingKey)
         }
 
-        public func get() -> UnsafeMutableRawPointer? {
-            ThreadOpsSystem.getThreadSpecificValue(self.underlyingKey)
-        }
-
-        public func set(value: UnsafeMutableRawPointer?) {
-            ThreadOpsSystem.setThreadSpecificValue(key: self.underlyingKey, value: value)
+        var box: BoxedType? {
+            get {
+                ThreadOpsSystem.getThreadSpecificValue(self.underlyingKey).map {
+                    Unmanaged<BoxedType>.fromOpaque($0).takeUnretainedValue()
+                }
+            }
+            set {
+                let former = ThreadOpsSystem.getThreadSpecificValue(self.underlyingKey)
+                ThreadOpsSystem.setThreadSpecificValue(
+                    key: self.underlyingKey,
+                    value: newValue.map { Unmanaged.passRetained($0).toOpaque() }
+                )
+                if let former {
+                    Unmanaged<BoxedType>.fromOpaque(former).release()
+                }
+            }
         }
     }
+    #endif
 
     private let key: Key
 
     /// Initialize a new `ThreadSpecificVariable` without a current value (`currentValue == nil`).
     public init() {
-        self.key = Key(destructor: {
-            Unmanaged<BoxedType>.fromOpaque(($0 as UnsafeMutableRawPointer?)!).release()
-        })
+        self.key = Key()
     }
 
     /// Initialize a new `ThreadSpecificVariable` with `value` for the calling thread. After calling this, the calling
@@ -280,21 +317,13 @@ public final class ThreadSpecificVariable<Value: AnyObject> {
 
     /// Get the current value for the calling thread.
     func get() -> Value? {
-        guard let raw = self.key.get() else { return nil }
-        // parenthesize the return value to silence the cast warning
-        return
-            (Unmanaged<BoxedType>
-            .fromOpaque(raw)
-            .takeUnretainedValue()
-            .value.1 as! Value)
+        guard let box = self.key.box else { return nil }
+        return unsafeDowncast(box.value.1, to: Value.self)
     }
 
     /// Set the current value for the calling threads. The `currentValue` for all other threads remains unchanged.
     func set(_ newValue: Value?) {
-        if let raw = self.key.get() {
-            Unmanaged<BoxedType>.fromOpaque(raw).release()
-        }
-        self.key.set(value: newValue.map { Unmanaged.passRetained(Box((self, $0))).toOpaque() })
+        self.key.box = newValue.map { Box((self, $0)) }
     }
 }
 
