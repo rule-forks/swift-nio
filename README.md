@@ -18,6 +18,7 @@ The API of Apple's [swift-nio](https://github.com/apple/swift-nio) 2.106.1. The 
 | the host name lookup of `NIOPosix` | `DNS.Resolver.System` of [domain-name-system](https://github.com/rule-codes/domain-name-system); the dispatch queue it runs on is Apple's |
 | the value of a `ThreadSpecificVariable` | `Kernel.Thread.Local` of [kernel](https://github.com/rule-codes/kernel) |
 | starting, joining, naming and comparing the threads of `NIOPosix`, and pinning them to CPUs | `Kernel.Thread` of [kernel](https://github.com/rule-codes/kernel); the thread pool over them is Apple's |
+| `FilePath`, `FileDescriptor`, `FilePermissions` and `Errno`, which the file system re-exports from `SystemPackage` | [rule-forks/swift-system](https://github.com/rule-forks/swift-system) |
 | the deprecated atomics | Apple's code, see below |
 | the rest | Apple's code, see below |
 
@@ -62,7 +63,7 @@ A thread name longer than the system allows is cut to the longest whole characte
 - `Sources/NIO`: the umbrella re-export
 - `Sources/NIOCore`: NIO's own model: event loops, futures, channels, the pipeline and ByteBuffer
 - `Sources/NIOEmbedded`: NIO's embedded loop and channel, over its own model
-- `Sources/NIOFS`: the file system; a later step takes it over rule.codes
+- `Sources/NIOFS`: the file system over `rule-forks/swift-system`; its own system calls and file operations are not over rule.codes yet
 - `Sources/NIOFSFoundationCompat`: conversions of NIO types for Foundation
 - `Sources/NIOFileSystem`: the re-export of the file system
 - `Sources/NIOFoundationCompat`: conversions of NIO types for Foundation
@@ -88,7 +89,7 @@ A thread name longer than the system allows is cut to the longest whole characte
 - `Sources/NIOWebSocket`: NIO's WebSocket handlers, frame type, masking and upgraders. The frame header is read and written through `ietf-rfc-6455`
 - `Sources/_NIOConcurrency`: an empty compatibility module
 - `Sources/_NIODataStructures`: NIO's heap and priority queue; a later step judges them against rule.codes
-- `Sources/_NIOFileSystem`: the file system; a later step takes it over rule.codes
+- `Sources/_NIOFileSystem`: the file system's older copy, over `rule-forks/swift-system`; its own system calls and file operations are not over rule.codes yet
 - `Sources/_NIOFileSystemFoundationCompat`: conversions of NIO types for Foundation
 
 ## License

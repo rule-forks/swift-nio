@@ -715,7 +715,7 @@ package.dependencies += [
     // Only the tests use it.
     .package(url: "https://github.com/rule-forks/swift-atomics", branch: "main"),
     .package(url: "https://github.com/rule-forks/swift-collections", branch: "main"),
-    .package(url: "https://github.com/apple/swift-system.git", from: "1.4.0"),
+    .package(url: "https://github.com/rule-forks/swift-system", branch: "main"),
 ]
 
 // ---    STANDARD CROSS-REPO SETTINGS DO NOT EDIT   --- //
