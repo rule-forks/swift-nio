@@ -11,6 +11,9 @@
 // SPDX-License-Identifier: Apache-2.0
 //
 //===----------------------------------------------------------------------===//
+
+// Changed by rule.codes: on Linux and Apple's platforms the list of interfaces is iso-9945's.
+
 #if os(Linux) || os(FreeBSD) || os(Android)
 import CNIOLinux
 #if canImport(Glibc)
@@ -165,6 +168,9 @@ public enum System: Sendable {
     @available(Android 24, *)
     #endif
     public static func enumerateInterfaces() throws -> [NIONetworkInterface] {
+        #if canImport(Darwin) || os(Linux)
+        return try NIONetworkDevice.all().compactMap { NIONetworkInterface($0) }
+        #else
         var interfaces: [NIONetworkInterface] = []
         interfaces.reserveCapacity(12)  // Arbitrary choice.
 
@@ -183,6 +189,7 @@ public enum System: Sendable {
         }
 
         return interfaces
+        #endif
     }
     #endif
 
@@ -250,6 +257,8 @@ public enum System: Sendable {
         guard ulResult == ERROR_SUCCESS else {
             throw IOError(windows: ulResult, reason: "GetAdaptersAddresses")
         }
+        #elseif canImport(Darwin) || os(Linux)
+        devices = try NIONetworkDevice.all()
         #elseif !os(WASI)
         var interface: UnsafeMutablePointer<ifaddrs>? = nil
         try SystemCalls.getifaddrs(&interface)

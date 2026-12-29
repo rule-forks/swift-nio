@@ -12,6 +12,8 @@
 //
 //===----------------------------------------------------------------------===//
 
+// Changed by rule.codes: accept4 is iso-9945's on Linux.
+
 #if !os(WASI)
 
 // This is a companion to System.swift that provides only Linux specials: either things that exist
@@ -19,6 +21,9 @@
 
 #if os(Linux) || os(Android)
 import CNIOLinux
+#if os(Linux)
+import Kernel
+#endif
 
 @usableFromInline
 internal enum TimerFd {
@@ -196,6 +201,10 @@ internal enum Linux {
         len: UnsafeMutablePointer<socklen_t>?,
         flags: CInt
     ) throws -> CInt? {
+        #if os(Linux)
+        assert(addr == nil && len == nil, "NIO asks for the address of a peer later, with getpeername")
+        return try Posix.accept(descriptor: descriptor, options: .init(rawValue: flags))
+        #else
         guard
             case let .processed(fd) = try syscall(
                 blocking: true,
@@ -207,6 +216,7 @@ internal enum Linux {
             return nil
         }
         return fd
+        #endif
     }
 }
 #endif

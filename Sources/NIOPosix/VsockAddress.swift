@@ -12,9 +12,15 @@
 //
 //===----------------------------------------------------------------------===//
 
+// Changed by rule.codes: on Linux and macOS the address and the machine's own context are those of
+// linux-kernel and apple-darwin.
+
 #if !os(WASI)
 
 import NIOCore
+#if os(macOS) || os(Linux)
+import Kernel
+#endif
 
 #if canImport(Darwin)
 import CNIODarwin
@@ -240,7 +246,11 @@ extension NIOBSDSocket.ProtocolFamily {
 
 extension VsockAddress {
     public func withSockAddr<T>(_ body: (UnsafePointer<sockaddr>, Int) throws -> T) rethrows -> T {
-        #if canImport(Darwin) || os(Linux) || os(Android)
+        #if os(macOS) || os(Linux)
+        return try self.virtual.storage.withUnsafeBytes { bytes, _ in
+            try body(bytes.assumingMemoryBound(to: sockaddr.self), Int(clamping: UInt(Kernel.Socket.Virtual.Address.size)))
+        }
+        #elseif canImport(Darwin) || os(Android)
         return try self.address.withSockAddr({ try body($0, $1) })
         #else
         fatalError(vsockUnimplemented)
@@ -266,10 +276,17 @@ extension VsockAddress.ContextID {
     ///
     /// - Note: The semantics of this `ioctl` vary between vsock transports on Linux; ``local`` may be more suitable.
     static func getLocalContextID(_ socketFD: NIOBSDSocket.Handle) throws -> Self {
+        #if os(Linux)
+        do throws(Kernel.Socket.Error) {
+            return Self(rawValue: UInt32(try Kernel.Socket.Virtual.Context.current()))
+        } catch {
+            throw IOError(errnoCode: error.code.posix ?? EINVAL, reason: "getLocalContextID")
+        }
+        #else
         #if canImport(Darwin)
         let request = CNIODarwin_IOCTL_VM_SOCKETS_GET_LOCAL_CID
         let fd = socketFD
-        #elseif os(Linux) || os(Android)
+        #elseif os(Android)
         let request = CNIOLinux_IOCTL_VM_SOCKETS_GET_LOCAL_CID
         let fd = try Posix.open(file: "/dev/vsock", oFlag: O_RDONLY | O_CLOEXEC)
         defer { try! Posix.close(descriptor: fd) }
@@ -277,9 +294,34 @@ extension VsockAddress.ContextID {
         var cid = Self.any.rawValue
         try Posix.ioctl(fd: fd, request: request, ptr: &cid)
         return Self(rawValue: cid)
+        #endif
     }
 }
 
+#if os(macOS) || os(Linux)
+extension VsockAddress {
+    fileprivate var virtual: Kernel.Socket.Virtual.Address {
+        .init(context: .init(self.cid), port: .init(self.port))
+    }
+
+    fileprivate init?(_ storage: Kernel.Socket.Address.Storage) {
+        guard let address = Kernel.Socket.Virtual.Address(storage) else { return nil }
+        self.init(cid: .init(rawValue: UInt32(address.context)), port: .init(rawValue: UInt32(address.port)))
+    }
+}
+
+extension Kernel.Socket.Virtual.Context {
+    fileprivate init(_ context: VsockAddress.ContextID) {
+        self.init(rawValue: context.rawValue)
+    }
+}
+
+extension Kernel.Socket.Virtual.Port {
+    fileprivate init(_ port: VsockAddress.Port) {
+        self.init(rawValue: port.rawValue)
+    }
+}
+#else
 extension sockaddr_vm {
     func withSockAddr<R>(_ body: (UnsafePointer<sockaddr>, Int) throws -> R) rethrows -> R {
         try withUnsafeBytes(of: self) { p in
@@ -310,6 +352,7 @@ extension sockaddr_storage {
         }
     }
 }
+#endif
 
 extension BaseSocket {
     func bind(to address: VsockAddress) throws {
@@ -352,11 +395,22 @@ extension BaseSocket {
             guard addr.ss_family == sa_family_t(NIOBSDSocket.AddressFamily.vsock.rawValue) else {
                 throw SocketAddressError.unsupported
             }
+            #if os(macOS) || os(Linux)
+            var storage = Kernel.Socket.Address.Storage()
+            storage.withUnsafeMutableBytes { bytes, _ in
+                bytes.storeBytes(of: addr, as: sockaddr_storage.self)
+            }
+            guard let address = VsockAddress(storage) else {
+                throw SocketAddressError.unsupported
+            }
+            return address
+            #else
             let vsockAddr: sockaddr_vm = addr.convert()
             return VsockAddress(
                 cid: VsockAddress.ContextID(rawValue: vsockAddr.svm_cid),
                 port: VsockAddress.Port(rawValue: vsockAddr.svm_port)
             )
+            #endif
         }
     }
 }

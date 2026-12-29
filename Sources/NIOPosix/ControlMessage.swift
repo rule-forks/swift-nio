@@ -12,10 +12,15 @@
 //
 //===----------------------------------------------------------------------===//
 
+// Changed by rule.codes: congestion marks are read and written by iso-9945.
+
 #if !os(WASI)
 
 import NIOCore
 
+#if canImport(Darwin) || os(Linux)
+import Kernel
+#endif
 #if canImport(Darwin)
 import CNIODarwin
 #elseif os(Linux) || os(FreeBSD) || os(Android)
@@ -37,7 +42,7 @@ private let _IPPROTO_IPV6 = IPPROTO_IPV6
 
 /// Memory for use as `cmsghdr` and associated data.
 /// Supports multiple messages each with enough storage for multiple `cmsghdr`
-struct UnsafeControlMessageStorage: Collection {
+struct UnsafeControlMessageStorage: Swift.Collection {
     let bytesPerMessage: Int
     var buffer: UnsafeMutableRawBufferPointer
     private let deallocateBuffer: Bool
@@ -127,7 +132,7 @@ struct UnsafeControlMessageCollection {
 }
 
 // Add the `Collection` functionality to UnsafeControlMessageCollection.
-extension UnsafeControlMessageCollection: Collection {
+extension UnsafeControlMessageCollection: Swift.Collection {
     typealias Element = UnsafeControlMessage
 
     struct Index: Equatable, Comparable {
@@ -294,6 +299,37 @@ struct ControlMessageParser {
     }
 }
 
+#if canImport(Darwin) || os(Linux)
+private typealias SystemControl = Kernel.Socket.Message.Control
+
+extension NIOExplicitCongestionNotificationState {
+    init(receivedValue: CInt) {
+        switch SystemControl.TrafficClass(rawValue: UInt8(truncatingIfNeeded: receivedValue)).congestion {
+        case .capableOne:
+            self = .transportCapableFlag1
+        case .capableZero:
+            self = .transportCapableFlag0
+        case .experienced:
+            self = .congestionExperienced
+        case .notCapable:
+            self = .transportNotCapable
+        }
+    }
+}
+
+extension CInt {
+    init(ecnValue: NIOExplicitCongestionNotificationState) {
+        let congestion: SystemControl.Congestion =
+            switch ecnValue {
+            case .transportNotCapable: .notCapable
+            case .transportCapableFlag0: .capableZero
+            case .transportCapableFlag1: .capableOne
+            case .congestionExperienced: .experienced
+            }
+        self.init(UInt8(SystemControl.TrafficClass(congestion: congestion)))
+    }
+}
+#else
 extension NIOExplicitCongestionNotificationState {
     /// Initialise a NIOExplicitCongestionNotificationState from a value received via either TCLASS or TOS cmsg.
     init(receivedValue: CInt) {
@@ -325,6 +361,7 @@ extension CInt {
         }
     }
 }
+#endif
 
 struct UnsafeOutboundControlBytes {
     private var controlBytes: UnsafeMutableRawBufferPointer

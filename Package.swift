@@ -17,6 +17,12 @@
 
 import PackageDescription
 
+// Every platform that `eventSourcePlatforms` names, since `Kernel` stands on the same packages.
+let kernel: PackageDescription.Target.Dependency = .product(
+    name: "Kernel",
+    package: "kernel",
+    condition: .when(platforms: [.macOS, .iOS, .tvOS, .watchOS, .visionOS, .macCatalyst, .linux])
+)
 let kernelThread: PackageDescription.Target.Dependency = .product(name: "Kernel Thread", package: "kernel")
 // The platforms that have rule.codes' `Kernel.Event.Source`, over epoll or kqueue.
 let eventSourcePlatforms: [Platform] = [.macOS, .iOS, .tvOS, .watchOS, .visionOS, .macCatalyst, .linux]
@@ -100,6 +106,7 @@ let package = Package(
                 "CNIOWASI",
                 "_NIODataStructures",
                 swiftCollections,
+                kernel,
             ],
             exclude: ["CMakeLists.txt"],
             swiftSettings: swiftSettings
@@ -137,6 +144,7 @@ let package = Package(
                 "NIOCore",
                 "_NIODataStructures",
                 "CNIOPosix",
+                kernel,
                 kernelEvent,
                 kernelDescriptor,
             ],

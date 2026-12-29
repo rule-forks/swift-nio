@@ -11,6 +11,11 @@
 // SPDX-License-Identifier: Apache-2.0
 //
 //===----------------------------------------------------------------------===//
+// Changed by rule.codes: on Linux and Apple's platforms the list of interfaces is iso-9945's.
+
+#if canImport(Darwin) || os(Linux)
+import Kernel
+#endif
 #if os(Linux) || os(Android)
 #if canImport(Glibc)
 @preconcurrency import Glibc
@@ -51,7 +56,7 @@ import typealias WinSDK.UINT8
 #error("The Core interfaces module was unable to identify your C library.")
 #endif
 
-#if !os(Windows) && !os(WASI)
+#if !os(Windows) && !os(WASI) && !canImport(Darwin) && !os(Linux)
 extension ifaddrs {
     fileprivate var dstaddr: UnsafeMutablePointer<sockaddr>? {
         #if os(Linux) || os(Android)
@@ -139,6 +144,19 @@ public final class NIONetworkInterface: Sendable {
         self.pointToPointDestinationAddress = nil
         self.multicastSupported = false
     }
+    #elseif canImport(Darwin) || os(Linux)
+    internal init?(_ device: NIONetworkDevice) {
+        guard let address = device.address else {
+            return nil
+        }
+        self.name = device.name
+        self.address = address
+        self.netmask = device.netmask
+        self.broadcastAddress = device.broadcastAddress
+        self.pointToPointDestinationAddress = device.pointToPointDestinationAddress
+        self.multicastSupported = device.multicastSupported
+        self.interfaceIndex = device.interfaceIndex
+    }
     #elseif !os(WASI)
     internal init?(_ caddr: ifaddrs) {
         self.name = String(cString: caddr.ifa_name!)
@@ -204,6 +222,48 @@ extension NIONetworkInterface: Equatable {
 }
 
 /// A helper extension for working with sockaddr pointers.
+#if canImport(Darwin) || os(Linux)
+private typealias SystemInterface = Kernel.Socket.Interface
+
+extension SocketAddress {
+    fileprivate init?(_ storage: Kernel.Socket.Address.Storage) {
+        switch storage.family {
+        case .inet:
+            self.init(storage.withUnsafeBytes { bytes, _ in bytes.load(as: sockaddr_in.self) })
+        case .inet6:
+            self.init(storage.withUnsafeBytes { bytes, _ in bytes.load(as: sockaddr_in6.self) })
+        default:
+            return nil
+        }
+    }
+}
+
+extension NIONetworkDevice {
+    internal static func all() throws -> [NIONetworkDevice] {
+        let interfaces: [SystemInterface]
+        do throws(Kernel.Socket.Error) {
+            interfaces = try SystemInterface.all()
+        } catch {
+            throw IOError(errnoCode: error.code.posix ?? EINVAL, reason: "getifaddrs")
+        }
+        #if os(Linux)
+        var devices = interfaces.map { NIONetworkDevice($0, nil) }
+        for family in [Kernel.Socket.Address.Family.inet, .inet6] {
+            for interface in interfaces {
+                for assignment in interface.assignments where assignment.address.family == family {
+                    devices.append(NIONetworkDevice(interface, assignment))
+                }
+            }
+        }
+        return devices
+        #else
+        return interfaces.flatMap { interface in
+            [NIONetworkDevice(interface, nil)] + interface.assignments.map { NIONetworkDevice(interface, $0) }
+        }
+        #endif
+    }
+}
+#else
 extension UnsafeMutablePointer where Pointee == sockaddr {
     /// Converts the `sockaddr` to a `SocketAddress`.
     fileprivate func convert() -> SocketAddress? {
@@ -220,6 +280,7 @@ extension UnsafeMutablePointer where Pointee == sockaddr {
         }
     }
 }
+#endif
 
 /// A representation of a single network device on a system.
 public struct NIONetworkDevice {
@@ -319,6 +380,18 @@ public struct NIONetworkDevice {
             return nil
         }
         self.backing = backing
+    }
+    #elseif canImport(Darwin) || os(Linux)
+    fileprivate init(_ interface: SystemInterface, _ assignment: SystemInterface.Assignment?) {
+        self.backing = Backing(
+            name: interface.name,
+            address: assignment.flatMap { SocketAddress($0.address) },
+            netmask: assignment?.netmask.flatMap { SocketAddress($0) },
+            broadcastAddress: assignment?.broadcast.flatMap { SocketAddress($0) },
+            pointToPointDestinationAddress: assignment?.destination.flatMap { SocketAddress($0) },
+            multicastSupported: interface.isMulticast,
+            interfaceIndex: Int(UInt32(interface.index))
+        )
     }
     #elseif !os(WASI)
     internal init?(_ caddr: ifaddrs) {
@@ -436,7 +509,7 @@ extension NIONetworkDevice {
             self.pointToPointDestinationAddress = nil
             self.multicastSupported = false
         }
-        #elseif !os(WASI)
+        #elseif !os(WASI) && !canImport(Darwin) && !os(Linux)
         internal init?(_ caddr: ifaddrs) {
             self.name = String(cString: caddr.ifa_name!)
             self.address = caddr.ifa_addr.flatMap { $0.convert() }

@@ -2,7 +2,7 @@ Building this package gives a work under the AGPL 3.0 (`LICENSE`) or under rule.
 
 A fork of `apple/swift-nio`. Not affiliated with `apple`.
 
-The API of Apple's [swift-nio](https://github.com/apple/swift-nio) 2.106.1. The fork is in preparation: the first four of eight steps are done.
+The API of Apple's [swift-nio](https://github.com/apple/swift-nio) 2.106.1. The fork is in preparation: the first five of eight steps are done.
 
 | Apple's name | What gives it here |
 |---|---|
@@ -12,6 +12,9 @@ The API of Apple's [swift-nio](https://github.com/apple/swift-nio) 2.106.1. The 
 | the WebSocket frame header and the accept key | rule.codes' [IETF RFC 6455](https://github.com/rule-codes/ietf-rfc-6455) and [NIST FIPS 180](https://github.com/rule-codes/nist-fips-180) |
 | the ClientHello and server name of `SNIHandler` | rule.codes' [IETF RFC 8446](https://github.com/rule-codes/ietf-rfc-8446) and [IETF RFC 6066](https://github.com/rule-codes/ietf-rfc-6066) |
 | the selector of `NIOPosix` over epoll and kqueue | `Kernel.Event.Source` of [kernel](https://github.com/rule-codes/kernel); the event loop above it is Apple's |
+| the socket calls of `NIOPosix`: socket, bind, listen, accept, connect, options, names, pairs, reads, writes and messages | [iso-9945](https://github.com/rule-codes/iso-9945) and [posix](https://github.com/rule-codes/posix) |
+| several datagrams in one call, a file sent to a socket, vsock addresses | [linux-kernel](https://github.com/rule-codes/linux-kernel) and, but for the datagrams, [apple-darwin](https://github.com/rule-codes/apple-darwin) |
+| congestion marks, `System.enumerateDevices` | `Kernel.Socket.Message.Control` and `Kernel.Socket.Interface` of [iso-9945](https://github.com/rule-codes/iso-9945) |
 | the deprecated atomics | Apple's code, see below |
 | the rest | Apple's code, see below |
 
@@ -60,7 +63,12 @@ The accept key of the WebSocket handshake is hashed by `rule-codes/nist-fips-180
 - `Sources/NIOFoundationCompat`: conversions of NIO types for Foundation
 - `Sources/NIOFoundationEssentialsCompat`: conversions of NIO types for Foundation
 - `Sources/NIOHTTP1`: NIO's HTTP types and handlers, and the framing headers it chooses. `HTTPDecoder.swift` reads and `HTTPEncoder.swift` writes through `ietf-rfc-9112`
-- `Sources/NIOPosix`: the event loop, sockets, resolver and threads; later steps take the last three over rule.codes. On Linux and Apple's platforms the selector stands on `Kernel.Event.Source`, in `SelectorSource.swift`
+- `Sources/NIOPosix`: the event loop, channels, resolver and threads; later steps take the last two over rule.codes. On Linux and Apple's platforms the selector stands on `Kernel.Event.Source`, in `SelectorSource.swift`, and the socket calls on rule.codes' packages, in `Posix+SystemCalls.swift`
+- `Sources/NIOPosix/System.swift`: the socket calls on Android, FreeBSD and OpenBSD, for which rule.codes has none; on every platform the calls on files and folders, `fcntl` and `poll`, whose types (`stat`, `dirent`, `pollfd`) NIO's callers hold; and Apple's `sendmsg_x` and `recvmsg_x`, which are no public call of Darwin
+- `Sources/NIOPosix/BSDSocketAPIWindows.swift`: the sockets on Windows. `Windows.Kernel.Socket` of rule.codes was not compared with it
+- `Sources/NIOPosix/ControlMessage.swift`: the walk over control messages in NIO's own buffer, which Apple's tests read. The congestion marks in them are iso-9945's
+- `Sources/NIOPosix/VsockAddress.swift`: vsock on Android and on Apple's platforms other than macOS, and the machine's own context on macOS, for which apple-darwin has no call
+- `Sources/NIOCore/SocketAddresses.swift`: NIO's address type, whose public cases hold the C library's `sockaddr` structures
 - `Sources/NIOPosix/SelectorWSAPoll.swift`: the selector on Windows. `Kernel.Event.Source` is made of epoll and kqueue and does not serve Windows
 - `Sources/NIOPosix/SelectorEpoll.swift`: the selector on Android, for which kernel builds no `Kernel.Event.Source`
 - `Sources/NIOPosix/SelectorKqueue.swift`: the selector on OpenBSD, for which kernel builds no `Kernel.Event.Source`

@@ -15,6 +15,8 @@
 //  value before we were able to read it.
 //  It's important that all static methods are declared with `@inline(never)` so it's not possible any ARC traffic happens while we need to read errno.
 
+// Changed by rule.codes: the calls of `Posix+SystemCalls.swift` stand here for the other systems only.
+
 #if !os(WASI)
 
 import NIOCore
@@ -575,6 +577,7 @@ internal enum Posix: Sendable {
     #endif
 
     #if !os(Windows)
+    #if !canImport(Darwin) && !os(Linux)
     @inline(never)
     public static func shutdown(descriptor: CInt, how: Shutdown) throws {
         _ = try syscall(blocking: false) {
@@ -582,7 +585,9 @@ internal enum Posix: Sendable {
         }
     }
     #endif
+    #endif
 
+    #if !canImport(Darwin) && !os(Linux)
     @inline(never)
     public static func close(descriptor: CInt) throws {
         let res = sysClose(descriptor)
@@ -606,14 +611,17 @@ internal enum Posix: Sendable {
             }
         }
     }
+    #endif
 
     #if !os(Windows)
+    #if !canImport(Darwin) && !os(Linux)
     @inline(never)
     public static func bind(descriptor: CInt, ptr: UnsafePointer<sockaddr>, bytes: Int) throws {
         _ = try syscall(blocking: false) {
             sysBind(descriptor, ptr, socklen_t(bytes))
         }
     }
+    #endif
 
     @inline(never)
     @discardableResult
@@ -625,6 +633,7 @@ internal enum Posix: Sendable {
         }.result
     }
 
+    #if !canImport(Darwin) && !os(Linux)
     @inline(never)
     public static func socket(
         domain: NIOBSDSocket.ProtocolFamily,
@@ -700,6 +709,7 @@ internal enum Posix: Sendable {
             throw err
         }
     }
+    #endif
 
     @inline(never)
     public static func open(file: UnsafePointer<CChar>, oFlag: CInt, mode: mode_t) throws -> CInt {
@@ -715,6 +725,7 @@ internal enum Posix: Sendable {
         }.result
     }
 
+    #if !canImport(Darwin) && !os(Linux)
     @inline(never)
     public static func pwrite(
         descriptor: CInt,
@@ -768,7 +779,9 @@ internal enum Posix: Sendable {
         }
     }
     #endif
+    #endif
 
+    #if !canImport(Darwin) && !os(Linux)
     @inline(never)
     public static func read(
         descriptor: CInt,
@@ -795,6 +808,7 @@ internal enum Posix: Sendable {
             return numericCast(sysWrite(descriptor, pointer, size))
         }
     }
+    #endif
 
     @discardableResult
     @inline(never)
@@ -821,6 +835,7 @@ internal enum Posix: Sendable {
     }
 
     #if !os(Windows)
+    #if !canImport(Darwin) && !os(Linux)
     // It's not really posix but exists on Linux and MacOS / BSD so just put it here for now to keep it simple
     @inline(never)
     public static func sendfile(descriptor: CInt, fd: CInt, offset: off_t, count: size_t) throws -> IOResult<Int> {
@@ -859,7 +874,9 @@ internal enum Posix: Sendable {
             throw err
         }
     }
+    #endif
 
+    #if !os(Linux)
     @inline(never)
     public static func sendmmsg(
         sockfd: CInt,
@@ -884,7 +901,9 @@ internal enum Posix: Sendable {
             Int(sysRecvMmsg(sockfd, msgvec, vlen, flags, timeout))
         }
     }
+    #endif
 
+    #if !canImport(Darwin) && !os(Linux)
     @inline(never)
     public static func getpeername(
         socket: CInt,
@@ -906,6 +925,7 @@ internal enum Posix: Sendable {
             sysGetsockname(socket, address, addressLength)
         }
     }
+    #endif
     #endif
 
     @inline(never)
@@ -1041,6 +1061,7 @@ internal enum Posix: Sendable {
         }
     }
 
+    #if !canImport(Darwin) && !os(Linux)
     @inline(never)
     public static func socketpair(
         domain: NIOBSDSocket.ProtocolFamily,
@@ -1052,6 +1073,7 @@ internal enum Posix: Sendable {
             sysSocketpair(domain.rawValue, type.rawValue, protocolSubtype.rawValue, socketVector!)
         }
     }
+    #endif
     #endif
     #if !os(Windows)
     @inline(never)
@@ -1080,6 +1102,7 @@ public struct NIOFailedToSetSocketNonBlockingError: Error {}
 
 #if !os(Windows)
 extension Posix {
+    #if !canImport(Darwin) && !os(Linux)
     public static func setNonBlocking(socket: CInt) throws {
         let flags = try Posix.fcntl(descriptor: socket, command: F_GETFL, value: 0)
         do {
@@ -1093,6 +1116,7 @@ extension Posix {
             throw error
         }
     }
+    #endif
 }
 #endif
 
