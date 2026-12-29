@@ -2,7 +2,7 @@ Building this package gives a work under the AGPL 3.0 (`LICENSE`) or under rule.
 
 A fork of `apple/swift-nio`. Not affiliated with `apple`.
 
-The API of Apple's [swift-nio](https://github.com/apple/swift-nio) 2.106.1. The fork is in preparation: the first five of eight steps are done.
+The API of Apple's [swift-nio](https://github.com/apple/swift-nio) 2.106.1. The fork is in preparation: the first six of eight steps are done.
 
 | Apple's name | What gives it here |
 |---|---|
@@ -17,6 +17,7 @@ The API of Apple's [swift-nio](https://github.com/apple/swift-nio) 2.106.1. The 
 | congestion marks, `System.enumerateDevices` | `Kernel.Socket.Message.Control` and `Kernel.Socket.Interface` of [iso-9945](https://github.com/rule-codes/iso-9945) |
 | the host name lookup of `NIOPosix` | `DNS.Resolver.System` of [domain-name-system](https://github.com/rule-codes/domain-name-system); the dispatch queue it runs on is Apple's |
 | the value of a `ThreadSpecificVariable` | `Kernel.Thread.Local` of [kernel](https://github.com/rule-codes/kernel) |
+| starting, joining, naming and comparing the threads of `NIOPosix`, and pinning them to CPUs | `Kernel.Thread` of [kernel](https://github.com/rule-codes/kernel); the thread pool over them is Apple's |
 | the deprecated atomics | Apple's code, see below |
 | the rest | Apple's code, see below |
 
@@ -46,6 +47,8 @@ The accept key of the WebSocket handshake is hashed by `rule-codes/nist-fips-180
 
 `SNIHandler` reads the ClientHello and the server name as RFC 8446 and RFC 6066 lay them out, where Apple's reader passes over more. It reports `.fallback`, and Apple's a host name, for a ClientHello with a session ID over 32 bytes, an empty or odd list of cipher suites, no compression method or a malformed extension anywhere; for a server name list with two host names, a malformed entry or bytes after it; and for a host name that is empty or ends in a dot. No test of Apple's reaches these cases.
 
+A thread name longer than the system allows is cut to the longest whole characters that fit, where Apple's cuts to 15 characters on Linux and gives no name at all when the bytes do not fit. No test of Apple's reaches this.
+
 ## What is kept from swift-nio
 
 - `Sources/CNIOAtomics`: Apple's C atomics, under the deprecated `UnsafeAtomic`, `UnsafeEmbeddedAtomic`, `AtomicBox`, `Atomic` and `NIOAtomic`; rule.codes has no atomic cell of these shapes
@@ -65,10 +68,11 @@ The accept key of the WebSocket handshake is hashed by `rule-codes/nist-fips-180
 - `Sources/NIOFoundationCompat`: conversions of NIO types for Foundation
 - `Sources/NIOFoundationEssentialsCompat`: conversions of NIO types for Foundation
 - `Sources/NIOHTTP1`: NIO's HTTP types and handlers, and the framing headers it chooses. `HTTPDecoder.swift` reads and `HTTPEncoder.swift` writes through `ietf-rfc-9112`
-- `Sources/NIOPosix`: the event loop, channels, resolver protocol, thread pool and the starting, joining and naming of threads; a later step takes the threads over rule.codes. On Linux and Apple's platforms the selector stands on `Kernel.Event.Source`, in `SelectorSource.swift`, and the socket calls on rule.codes' packages, in `Posix+SystemCalls.swift` The host name lookup is `domain-name-system`'s
+- `Sources/NIOPosix`: the event loop, channels, resolver protocol, thread pool and `NIOThread`. On Linux and Apple's platforms the selector stands on `Kernel.Event.Source`, in `SelectorSource.swift`, and the socket calls on rule.codes' packages, in `Posix+SystemCalls.swift` The host name lookup is `domain-name-system`'s
 - `Sources/NIOPosix/GetaddrinfoResolver.swift`: the resolver's futures and queue, and `getaddrinfo` itself on Android, FreeBSD, OpenBSD and Windows
-- `Sources/NIOPosix/ThreadPosix.swift`: the pthread calls of `NIOThread`: create, join, name and identity
-- `Sources/NIOPosix/NIOThreadPool.swift`: NIO's thread pool, whose callback form, unbounded queue and pinning `Thread.Pool` of rule-codes/thread does not have
+- `Sources/NIOPosix/ThreadPosix.swift`: the shape of `NIOThread`'s operations, whose handle holds a `pthread_t`, and the pthread calls on Android, FreeBSD and OpenBSD. On Linux and Apple's platforms `Kernel.Thread` makes the calls
+- `Sources/NIOPosix/LinuxCPUSet.swift`: NIO's set of CPU ids, and the pthread calls on Android. On Linux `Kernel.Thread.Affinity` reads and sets the set
+- `Sources/NIOPosix/NIOThreadPool.swift`: NIO's thread pool, whose callback form, unbounded queue and pinning `Thread.Pool` of rule-codes/thread does not have; its threads are `NIOThread`s
 - `Sources/NIOPosix/System.swift`: the socket calls on Android, FreeBSD and OpenBSD, for which rule.codes has none; on every platform the calls on files and folders, `fcntl` and `poll`, whose types (`stat`, `dirent`, `pollfd`) NIO's callers hold; and Apple's `sendmsg_x` and `recvmsg_x`, which are no public call of Darwin
 - `Sources/NIOPosix/BSDSocketAPIWindows.swift`: the sockets on Windows. `Windows.Kernel.Socket` of rule.codes was not compared with it
 - `Sources/NIOPosix/ControlMessage.swift`: the walk over control messages in NIO's own buffer, which Apple's tests read. The congestion marks in them are iso-9945's

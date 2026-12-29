@@ -12,11 +12,17 @@
 //
 //===----------------------------------------------------------------------===//
 
+// Changed by rule.codes: on Linux and Apple's platforms the threads are started, joined, named and compared
+// by `Kernel.Thread` of rule-codes/kernel. A `PthreadWrapper` still holds the `pthread_t`.
+
 #if !os(WASI)
 
 #if os(Linux) || os(Android) || os(FreeBSD) || canImport(Darwin) || os(OpenBSD)
 
-#if os(Linux) || os(Android)
+#if canImport(Darwin) || os(Linux)
+import Kernel
+import Kernel_Thread
+#elseif os(Android)
 import CNIOLinux
 
 private let sys_pthread_getname_np = CNIOLinux_pthread_getname_np
@@ -32,46 +38,20 @@ import CNIOOpenBSD
 private let sys_pthread_getname_np = CNIOOpenBSD_pthread_get_name_np
 private let sys_pthread_setname_np = CNIOOpenBSD_pthread_set_name_np
 private typealias ThreadDestructor = @convention(c) (UnsafeMutableRawPointer?) -> UnsafeMutableRawPointer?
-#elseif canImport(Darwin)
-private let sys_pthread_getname_np = pthread_getname_np
-// Emulate the same method signature as pthread_setname_np on Linux.
-private func sys_pthread_setname_np(_ p: pthread_t, _ pointer: UnsafePointer<Int8>) -> Int32 {
-    assert(pthread_equal(pthread_self(), p) != 0)
-    pthread_setname_np(pointer)
-    // Will never fail on macOS so just return 0 which will be used on linux to signal it not failed.
-    return 0
-}
-private typealias ThreadDestructor = @convention(c) (UnsafeMutableRawPointer) -> UnsafeMutableRawPointer?
-
 #endif
 
+#if !(canImport(Darwin) || os(Linux))
 private func sysPthread_create(
     handle: UnsafeMutablePointer<pthread_t?>,
     destructor: @escaping ThreadDestructor,
     args: UnsafeMutableRawPointer?
 ) -> CInt {
-    #if canImport(Darwin)
-    var attr: pthread_attr_t = .init()
-    pthread_attr_init(&attr)
-    pthread_attr_set_qos_class_np(&attr, qos_class_main(), 0)
-    let thread = pthread_create(handle, &attr, destructor, args)
-    pthread_attr_destroy(&attr)
-    return thread
-    #elseif os(OpenBSD)
+    #if os(OpenBSD)
     var attr: pthread_attr_t? = .init(bitPattern: 0)
     pthread_attr_init(&attr)
     let thread = pthread_create(handle, &attr, destructor, args)
     pthread_attr_destroy(&attr)
     return thread
-    #else
-    #if canImport(Musl)
-    var handleLinux: OpaquePointer? = nil
-    let result = pthread_create(
-        &handleLinux,
-        nil,
-        destructor,
-        args
-    )
     #else
     var handleLinux = pthread_t()
     #if os(Android)
@@ -100,11 +80,11 @@ private func sysPthread_create(
         coerceThreadDestructor(destructor),
         args
     )
-    #endif
     handle.pointee = handleLinux
     return result
     #endif
 }
+#endif
 
 typealias ThreadOpsSystem = ThreadOpsPosix
 
@@ -112,6 +92,25 @@ struct PthreadWrapper: @unchecked Sendable {
     var handle: pthread_t
 }
 
+#if canImport(Darwin) || os(Linux)
+extension PthreadWrapper {
+    init(_ identity: Kernel.Thread.Handle.Identity) {
+        #if canImport(Darwin) || canImport(Musl)
+        self.init(handle: pthread_t(bitPattern: identity.bitPattern)!)
+        #else
+        self.init(handle: identity.bitPattern)
+        #endif
+    }
+
+    var identity: Kernel.Thread.Handle.Identity {
+        #if canImport(Darwin) || canImport(Musl)
+        Kernel.Thread.Handle.Identity(bitPattern: UInt(bitPattern: self.handle))
+        #else
+        Kernel.Thread.Handle.Identity(bitPattern: self.handle)
+        #endif
+    }
+}
+#else
 extension Optional where Wrapped == PthreadWrapper {
     mutating func withHandlePointer<
         ReturnValue
@@ -126,6 +125,7 @@ extension Optional where Wrapped == PthreadWrapper {
         return try body(&handle)
     }
 }
+#endif
 
 enum ThreadOpsPosix: ThreadOps {
     typealias ThreadHandle = PthreadWrapper
@@ -137,6 +137,9 @@ enum ThreadOpsPosix: ThreadOps {
     #endif
 
     static func threadName(_ thread: ThreadOpsSystem.ThreadHandle) -> String? {
+        #if canImport(Darwin) || os(Linux)
+        thread.identity.name
+        #else
         // 64 bytes should be good enough as on Linux the limit is usually 16
         // and it's very unlikely a user will ever set something longer
         // anyway.
@@ -149,12 +152,29 @@ enum ThreadOpsPosix: ThreadOps {
                 UnsafeRawBufferPointer(UnsafeBufferPointer<CChar>(rebasing: ptr.prefix { $0 != 0 }))
             return String(decoding: buffer, as: Unicode.UTF8.self)
         }
+        #endif
     }
 
     static func run(
         handle: inout ThreadOpsSystem.ThreadHandle?,
         args: Box<NIOThread.ThreadBoxValue>
     ) {
+        #if canImport(Darwin) || os(Linux)
+        // SAFETY: the box crosses to the new thread once and the caller does not use it again.
+        nonisolated(unsafe) let box = args
+        do throws(Kernel.Thread.Error) {
+            let thread = try Kernel.Thread.spawn(.init(name: box.value.name)) {
+                #if canImport(Darwin)
+                Kernel.Thread.set(qos: .main)
+                #endif
+                let (body, name) = (box.value.body, box.value.name)
+                body(NIOThread(handle: ThreadOpsPosix.currentThread, desiredName: name))
+            }
+            handle = PthreadWrapper(thread.relinquish())
+        } catch {
+            preconditionFailure("Unable to create thread: \(error)")
+        }
+        #else
         let argv0 = Unmanaged.passRetained(args).toOpaque()
         let res = handle.withHandlePointer { handlePtr in
             sysPthread_create(
@@ -194,19 +214,36 @@ enum ThreadOpsPosix: ThreadOps {
             )
         }
         precondition(res == 0, "Unable to create thread: \(res)")
+        #endif
     }
 
     static func isCurrentThread(_ thread: ThreadOpsSystem.ThreadHandle) -> Bool {
+        #if canImport(Darwin) || os(Linux)
+        thread.identity == .current
+        #else
         pthread_equal(thread.handle, pthread_self()) != 0
+        #endif
     }
 
     static var currentThread: ThreadOpsSystem.ThreadHandle {
+        #if canImport(Darwin) || os(Linux)
+        PthreadWrapper(.current)
+        #else
         PthreadWrapper(handle: pthread_self())
+        #endif
     }
 
     static func joinThread(_ thread: ThreadOpsSystem.ThreadHandle) {
+        #if canImport(Darwin) || os(Linux)
+        do throws(Kernel.Thread.Error) {
+            try thread.identity.join()
+        } catch {
+            assertionFailure("pthread_join failed with \(error)")
+        }
+        #else
         let err = pthread_join(thread.handle, nil)
         assert(err == 0, "pthread_join failed with \(err)")
+        #endif
     }
 
     static func allocateThreadSpecificValue(destructor: @escaping ThreadSpecificKeyDestructor) -> ThreadSpecificKey {
@@ -231,7 +268,11 @@ enum ThreadOpsPosix: ThreadOps {
     }
 
     static func compareThreads(_ lhs: ThreadOpsSystem.ThreadHandle, _ rhs: ThreadOpsSystem.ThreadHandle) -> Bool {
+        #if canImport(Darwin) || os(Linux)
+        lhs.identity == rhs.identity
+        #else
         pthread_equal(lhs.handle, rhs.handle) != 0
+        #endif
     }
 }
 

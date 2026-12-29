@@ -13,7 +13,7 @@
 //===----------------------------------------------------------------------===//
 
 // Changed by rule.codes: on Linux and Apple's platforms a `ThreadSpecificVariable` holds its value in
-// `Kernel.Thread.Local` of rule-codes/kernel.
+// `Kernel.Thread.Local` of rule-codes/kernel, and the calling thread's name is read through `ThreadOpsPosix`.
 
 #if !os(WASI)
 
@@ -106,7 +106,7 @@ final class NIOThread: Sendable {
         #if os(Windows)
         ThreadOpsSystem.threadName(.init(handle: GetCurrentThread()))
         #else
-        ThreadOpsSystem.threadName(.init(handle: pthread_self()))
+        ThreadOpsSystem.threadName(ThreadOpsSystem.currentThread)
         #endif
     }
 

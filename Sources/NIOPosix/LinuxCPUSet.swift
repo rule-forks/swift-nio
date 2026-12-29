@@ -12,10 +12,17 @@
 //
 //===----------------------------------------------------------------------===//
 
+// Changed by rule.codes: on Linux the affinity is read and set by `Kernel.Thread.Affinity` of rule-codes/kernel.
+
 #if !os(WASI)
 
 #if os(Linux) || os(Android)
+#if os(Linux)
+import Kernel
+import Kernel_Thread
+#else
 import CNIOLinux
+#endif
 
 /// A set that contains CPU ids to use.
 struct LinuxCPUSet {
@@ -48,6 +55,16 @@ extension NIOThread {
     /// Specify the thread-affinity of the current thread.
     static var currentAffinity: LinuxCPUSet {
         get {
+            #if os(Linux)
+            do throws(Kernel.Thread.Affinity.Error) {
+                guard case .cores(let cores) = try Kernel.Thread.Affinity.current().kind else {
+                    preconditionFailure("pthread_getaffinity_np gave no CPU set")
+                }
+                return LinuxCPUSet(cpuIds: cores)
+            } catch {
+                preconditionFailure("pthread_getaffinity_np failed: \(error)")
+            }
+            #else
             var cpuset = cpu_set_t()
 
             // Ensure the cpuset is empty (and so nothing is selected yet).
@@ -63,8 +80,16 @@ extension NIOThread {
                 }
             )
             return LinuxCPUSet(cpuIds: set)
+            #endif
         }
         set(cpuSet) {
+            #if os(Linux)
+            do throws(Kernel.Thread.Affinity.Error) {
+                try Kernel.Thread.Affinity.apply(.cores(cpuSet.cpuIds))
+            } catch {
+                preconditionFailure("pthread_setaffinity_np failed: \(error)")
+            }
+            #else
             var cpuset = cpu_set_t()
 
             // Ensure the cpuset is empty (and so nothing is selected yet).
@@ -76,6 +101,7 @@ extension NIOThread {
             }
             let res = CNIOLinux_pthread_setaffinity_np(pthread_self(), MemoryLayout.size(ofValue: cpuset), &cpuset)
             precondition(res == 0, "pthread_setaffinity_np failed: \(res)")
+            #endif
         }
     }
 }
