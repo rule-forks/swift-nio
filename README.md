@@ -1,6 +1,8 @@
-Building this package gives a work under the AGPL 3.0 (`LICENSE`) or under rule.codes' commercial licence, sold at https://rule.codes.
+# swift-nio
 
-A fork of `apple/swift-nio`. Not affiliated with `apple`.
+A fork of [apple/swift-nio](https://github.com/apple/swift-nio) 2.106.1: its API over rule.codes' packages. Not affiliated with apple.
+
+The original is the work of apple, under the Apache 2.0 licence, and is available at the link above. Its code in this fork keeps that licence and its notice (`LICENSE-APACHE` and `NOTICE`). rule.codes' own code is under the AGPL 3.0 only, so the package as a whole is under the AGPL 3.0 (`LICENSE`), or under the [commercial licence](https://rule.codes/licence), which is not on sale yet.
 
 The API of Apple's [swift-nio](https://github.com/apple/swift-nio) 2.106.1. The fork is in preparation: the first six of eight steps are done.
 
@@ -27,6 +29,25 @@ The API of Apple's [swift-nio](https://github.com/apple/swift-nio) 2.106.1. The 
 NIO's own code takes no swift-atomics here: it uses Swift's `Synchronization.Atomic`. The tests use [rule-forks/swift-atomics](https://github.com/rule-forks/swift-atomics).
 
 This package declares version 27 for each Apple platform, because the packages below it do.
+
+## Use it in place of the original
+
+```swift
+// The original
+.package(url: "https://github.com/apple/swift-nio", from: "2.106.1")
+.product(name: "NIOCore", package: "swift-nio")
+
+// This fork
+.package(url: "https://github.com/rule-forks/swift-nio", branch: "main")
+.product(name: "NIOCore", package: "swift-nio")
+```
+
+The `package:` names stay. Where another dependency still takes the original, the root package also sets a mirror, for the address as that dependency writes it:
+
+```sh
+swift package config set-mirror --original https://github.com/apple/swift-nio --mirror https://github.com/rule-forks/swift-nio
+swift package config set-mirror --original https://github.com/apple/swift-nio.git --mirror https://github.com/rule-forks/swift-nio
+```
 
 ## What differs from swift-nio
 
@@ -94,7 +115,7 @@ A thread name longer than the system allows is cut to the longest whole characte
 - `Sources/_NIOFileSystem`: the file system's older copy, kept as `NIOFS` is
 - `Sources/_NIOFileSystemFoundationCompat`: conversions of NIO types for Foundation
 
-## License
+## Notice
 
 The sources that come from apple/swift-nio stay under the Apache License 2.0 (`LICENSE-APACHE`, `NOTICE`). What rule.codes wrote is under the AGPL 3.0 only (`LICENSE`) or the commercial licence (`LICENSE-COMMERCIAL.md`).
 
@@ -219,7 +240,6 @@ SwiftNIO follows [SemVer 2.0.0](https://semver.org/#semantic-versioning-200) wit
 What this means for you is that you should depend on SwiftNIO with a version range that covers everything from the minimum SwiftNIO version you require up to the next major version.
 In SwiftPM that can be easily done specifying for example `from: "2.0.0"` meaning that you support SwiftNIO in every version starting from 2.0.0 up to (excluding) 3.0.0.
 SemVer and SwiftNIO's Public API guarantees should result in a working program without having to worry about testing every single version for compatibility.
-
 
 ## Conceptual Overview
 
@@ -474,3 +494,8 @@ dnf install swift-lang /usr/bin/nc /usr/bin/lsof /usr/bin/shasum
 [repo-nio-ssh]: https://github.com/apple/swift-nio-ssh
 [repo-nio-quic]: https://github.com/apple/swift-nio-quic
 [repo-nio-http3]: https://github.com/apple/swift-nio-http3
+
+## License
+
+- rule.codes' own code: the AGPL 3.0 only (`LICENSE`), or the [commercial licence](https://rule.codes/licence), which is not on sale yet.
+- The original's code: the Apache 2.0 licence (`LICENSE-APACHE` and `NOTICE`).
