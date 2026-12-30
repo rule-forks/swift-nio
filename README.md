@@ -65,7 +65,7 @@ A thread name longer than the system allows is cut to the longest whole characte
 - `Sources/NIO`: the umbrella re-export
 - `Sources/NIOCore`: NIO's own model: event loops, futures, channels, the pipeline and ByteBuffer
 - `Sources/NIOEmbedded`: NIO's embedded loop and channel, over its own model
-- `Sources/NIOFS`: the file system over `rule-forks/swift-system`; its system calls without a match in rule.codes (`openat`, `stat`, `readlink`, extended attributes, directory and tree walks among them) and its file operations are Apple's
+- `Sources/NIOFS`: the file system over `rule-forks/swift-system`; its system calls without a match in rule.codes (`openat`, `stat`, `readlink`, extended attributes, directory and tree walks among them) are Apple's. So are its file operations, which [file-system](https://github.com/rule-codes/file-system) does not give the same: a copy asks an asynchronous callback about each item, a removal returns how many items it deleted, and a walk gives each folder before and after its contents
 - `Sources/NIOFSFoundationCompat`: conversions of NIO types for Foundation
 - `Sources/NIOFileSystem`: the re-export of the file system
 - `Sources/NIOFoundationCompat`: conversions of NIO types for Foundation
