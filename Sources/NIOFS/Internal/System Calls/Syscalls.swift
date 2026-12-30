@@ -13,7 +13,8 @@
 //===----------------------------------------------------------------------===//
 
 // Changed by rule.codes: on Linux and Apple's platforms the calls that change a file, a link or a folder
-// stand on `ISO 9945` of rule-codes/iso-9945, which makes the same system calls.
+// stand on `ISO 9945` of rule-codes/iso-9945, which makes the same system calls. On Linux `renameat2` and
+// `sendfile` stand on `Kernel` of rule-codes/kernel.
 
 import SystemPackage
 
@@ -21,6 +22,12 @@ import SystemPackage
 @_spi(Syscall) internal import ISO_9945_Kernel_Directory
 @_spi(Syscall) internal import ISO_9945_Kernel_File
 internal import Error
+#endif
+
+#if canImport(Glibc) || canImport(Musl)
+internal import Kernel
+internal import Kernel_File
+@_spi(Syscall) internal import POSIX_Kernel_Descriptor
 #endif
 
 #if canImport(Darwin)
@@ -405,7 +412,22 @@ internal func system_renameat2(
         return mock(oldFD, old, newFD, new, flags)
     }
     #endif
+    #if canImport(Glibc) || canImport(Musl)
+    do throws(ISO.`9945`.Kernel.File.Rename.Error) {
+        try unsafe Kernel.File.Rename.renameat2(
+            oldDirFD: oldFD,
+            oldPath: old,
+            newDirFD: newFD,
+            newPath: new,
+            flags: .init(rawValue: flags)
+        )
+        return 0
+    } catch {
+        return refused(error.code.posix)
+    }
+    #else
     return CNIOLinux_renameat2(oldFD, old, newFD, new, flags)
+    #endif
 }
 #endif
 
@@ -452,7 +474,27 @@ internal func system_link(
         return mock(old, new)
     }
     #endif
+    #if canImport(Darwin) || canImport(Glibc) || canImport(Musl)
+    #if canImport(Darwin)
+    let resolution = AT_SYMLINK_FOLLOW
+    #else
+    let resolution: CInt = 0
+    #endif
+    do throws(ISO.`9945`.Kernel.Link.Error) {
+        try unsafe ISO.`9945`.Kernel.Link.create(
+            fromFd: AT_FDCWD,
+            existingPath: bytes(old),
+            atFd: AT_FDCWD,
+            linkPath: bytes(new),
+            flags: resolution
+        )
+        return 0
+    } catch {
+        return refused(error.code.posix)
+    }
+    #else
     return link(old, new)
+    #endif
 }
 
 /// unlink(2): Remove a directory entry.
@@ -512,8 +554,24 @@ internal func system_sendfile(
         return mockInt(outFD, inFD, offset, count)
     }
     #endif
+    #if canImport(Glibc) || canImport(Musl)
+    let output = Kernel.Descriptor(_rawValue: outFD)
+    let input = Kernel.Descriptor(_rawValue: inFD)
+    var position = Kernel.File.Offset(Int64(offset))
+    let sent: Int
+    do throws(Kernel.Socket.Error) {
+        let size = Kernel.File.Size(Int64(count))
+        sent = Int(try Kernel.Socket.Send.file(input, offset: &position, count: size, to: output))
+    } catch {
+        sent = Int(refused(error.code.posix))
+    }
+    _ = output.take()
+    _ = input.take()
+    return sent
+    #else
     var offset = offset
     return sendfile(outFD, inFD, &offset, count)
+    #endif
 }
 #endif
 

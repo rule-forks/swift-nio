@@ -23,6 +23,11 @@ let kernel: PackageDescription.Target.Dependency = .product(
     package: "kernel",
     condition: .when(platforms: [.macOS, .iOS, .tvOS, .watchOS, .visionOS, .macCatalyst, .linux])
 )
+let kernelFile: PackageDescription.Target.Dependency = .product(
+    name: "Kernel File",
+    package: "kernel",
+    condition: .when(platforms: [.linux])
+)
 let kernelThread: PackageDescription.Target.Dependency = .product(name: "Kernel Thread", package: "kernel")
 // The file system's own system calls, for the platforms whose C library rule.codes' `ISO 9945` stands on.
 let posixFile: PackageDescription.Target.Dependency = .product(
@@ -341,6 +346,9 @@ let package = Package(
                 posixFile,
                 posixDirectory,
                 posixErrors,
+                kernel,
+                kernelDescriptor,
+                kernelFile,
             ],
             path: "Sources/NIOFS",
             exclude: includePrivacyManifest ? ["CMakeLists.txt"] : ["CMakeLists.txt", "PrivacyInfo.xcprivacy"],
@@ -373,6 +381,9 @@ let package = Package(
                 posixFile,
                 posixDirectory,
                 posixErrors,
+                kernel,
+                kernelDescriptor,
+                kernelFile,
             ],
             path: "Sources/_NIOFileSystem",
             exclude: includePrivacyManifest ? ["CMakeLists.txt"] : ["CMakeLists.txt", "PrivacyInfo.xcprivacy"],
