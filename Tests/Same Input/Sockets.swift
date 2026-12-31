@@ -98,6 +98,8 @@ struct Sockets {
         guard !host.isEmpty, host == "localhost" || !host.contains(where: \.isLetter) else { return "not looked up" }
         do {
             let found = try SocketAddress.makeAddressResolvingHost(host, port: port)
+            // `localhost` names both loopbacks, and which of them the system gives first changes between calls.
+            if host == "localhost" { return "found loopback \(["127.0.0.1", "::1"].contains(found.ipAddress)) \(found.port ?? -1)" }
             return "found \(found.protocol) \(found.ipAddress ?? "-") \(found.port ?? -1)"
         } catch {
             return "not found \(type(of: error))"

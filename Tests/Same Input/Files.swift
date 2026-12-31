@@ -53,6 +53,12 @@ struct Files {
         }
     }
 
+    // A file that a failed write leaves behind keeps its temporary name, whose last six characters no seed decides.
+    private static func named(_ path: String, in root: String) -> String {
+        path.replacingOccurrences(of: root, with: "$")
+            .replacingOccurrences(of: #"\.tmp-(link-)?[A-Za-z0-9]{6}"#, with: ".tmp-$1*", options: .regularExpression)
+    }
+
     private static func cause(of error: FileSystemError) -> String {
         switch error.cause {
         case let cause as FileSystemError: "\(cause.code) \(Files.cause(of: cause))"
@@ -115,7 +121,7 @@ struct Files {
             let entries = try await files.withDirectoryHandle(atPath: path) { handle in
                 var entries: [String] = []
                 for try await entry in handle.listContents(recursive: recursive) {
-                    entries.append("\(entry.path.string.replacingOccurrences(of: root, with: "$")) \(entry.type)")
+                    entries.append("\(Files.named(entry.path.string, in: root)) \(entry.type)")
                 }
                 return entries.sorted()
             }
