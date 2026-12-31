@@ -220,9 +220,29 @@ internal final class GetaddrinfoResolver: Resolver, Sendable {
 
         if answers.isEmpty {
             self.fail(SocketAddressError.unsupported)
-        } else {
-            self.parseAndPublishResults(answers, host: host)
+            return
         }
+
+        var v4Results: [SocketAddress] = []
+        var v6Results: [SocketAddress] = []
+
+        for answer in answers {
+            switch NIOBSDSocket.AddressFamily(answer.family) {
+            case .inet:
+                answer.address.withUnsafeBytes { bytes, _ in
+                    v4Results.append(.init(bytes.load(as: sockaddr_in.self), host: host))
+                }
+            case .inet6:
+                answer.address.withUnsafeBytes { bytes, _ in
+                    v6Results.append(.init(bytes.load(as: sockaddr_in6.self), host: host))
+                }
+            default:
+                self.fail(SocketAddressError.unsupported)
+                return
+            }
+        }
+
+        self.publish(v4Results, v6Results)
         #else
         var info: UnsafeMutablePointer<addrinfo>?
 
@@ -257,30 +277,7 @@ internal final class GetaddrinfoResolver: Resolver, Sendable {
     /// - Parameters:
     ///   - info: The pointer to the first of the `addrinfo` structures in the list.
     ///   - host: The hostname we resolved.
-    #if canImport(Darwin) || os(Linux)
-    private func parseAndPublishResults(_ answers: [Kernel.Socket.Address.Info], host: String) {
-        var v4Results: [SocketAddress] = []
-        var v6Results: [SocketAddress] = []
-
-        for answer in answers {
-            switch NIOBSDSocket.AddressFamily(answer.family) {
-            case .inet:
-                answer.address.withUnsafeBytes { bytes, _ in
-                    v4Results.append(.init(bytes.load(as: sockaddr_in.self), host: host))
-                }
-            case .inet6:
-                answer.address.withUnsafeBytes { bytes, _ in
-                    v6Results.append(.init(bytes.load(as: sockaddr_in6.self), host: host))
-                }
-            default:
-                self.fail(SocketAddressError.unsupported)
-                return
-            }
-        }
-
-        self.publish(v4Results, v6Results)
-    }
-    #else
+    #if !(canImport(Darwin) || os(Linux))
     #if os(Windows)
     internal typealias CAddrInfo = ADDRINFOW
     #else
