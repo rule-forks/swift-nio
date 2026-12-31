@@ -112,6 +112,15 @@ extension Case {
             "a Transfer-Encoding that is no list of codings",
             { input in
                 var input = input
+                // Damage can put an octet into the coding's name that no token holds.
+                func isSpoiled(_ message: Message) -> Bool {
+                    String(decoding: message.bytes, as: UTF8.self).components(separatedBy: "\r\n").contains { line in
+                        line.hasPrefix("Transfer-Encoding:")
+                            && line.dropFirst("Transfer-Encoding:".count).contains { !($0.isASCII && $0.isLetter) && !"-, \t".contains($0) }
+                    }
+                }
+                if isSpoiled(input.request) { input.request.damage = [] }
+                if isSpoiled(input.response) { input.response.damage = [] }
                 input.response.fields.removeAll { $0.hasPrefix("Transfer-Encoding") && $0.contains("\u{e9}") }
                 return input
             }
