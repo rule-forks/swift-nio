@@ -199,7 +199,7 @@ internal final class GetaddrinfoResolver: Resolver, Sendable {
         let answers: [Kernel.Socket.Address.Info]
         do throws(Kernel.Socket.Address.Info.Error) {
             answers = try DNS.Resolver.System.lookup(
-                host: host,
+                node: .init(host),
                 service: String(port),
                 hints: .init(
                     kind: .init(self.aiSocktype),
