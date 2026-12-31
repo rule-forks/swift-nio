@@ -1,4 +1,4 @@
-//===----------------------------------------------------------------------===//
+// ===----------------------------------------------------------------------===//
 //
 // This source file is part of the SwiftNIO open source project
 //
@@ -10,18 +10,12 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 //
-//===----------------------------------------------------------------------===//
+// ===----------------------------------------------------------------------===//
+// Changed by rule.codes: a method and a reason phrase are checked by the types of IETF RFC 9110.
+
+import IETF_RFC_9110
 import NIOCore
 
-/// A ChannelHandler to validate that outbound request headers are spec-compliant.
-///
-/// The HTTP RFCs constrain the bytes that are validly present within a HTTP/1.1 header block.
-/// ``NIOHTTPRequestHeadersValidator`` polices this constraint and ensures that only valid header blocks
-/// are emitted on the network. If a header block is invalid, then ``NIOHTTPRequestHeadersValidator``
-/// will send a ``HTTPParserError/invalidHeaderToken``.
-///
-/// ``NIOHTTPRequestHeadersValidator`` will also validate that the HTTP trailers are within specification,
-/// if they are present.
 public final class NIOHTTPRequestHeadersValidator: ChannelOutboundHandler, RemovableChannelHandler {
     public typealias OutboundIn = HTTPClientRequestPart
     public typealias OutboundOut = HTTPClientRequestPart
@@ -52,69 +46,17 @@ public final class NIOHTTPRequestHeadersValidator: ChannelOutboundHandler, Remov
     }
 
     static func uriOnlyContainsAllowedCharacters(_ uri: String) -> Bool {
-        // The spec in [RFC 9112](https://datatracker.ietf.org/doc/html/rfc9112#section-3.2) defines the valid
-        // characters for the request-target as the following:
-        //
-        // ```
-        // request-target = origin-form / absolute-form / authority-form / asterisk-form
-        //
-        // origin-form    = absolute-path [ "?" query ]
-        // absolute-form  = absolute-URI
-        // authority-form = uri-host ":" port              ; CONNECT only
-        // asterisk-form  = "*"                            ; OPTIONS only
-        // ```
-        //
-        // The component grammar comes from [RFC 3986](https://datatracker.ietf.org/doc/html/rfc3986#section-3)
-        // (updated by [RFC 8820](https://datatracker.ietf.org/doc/html/rfc8820), which adds best-practice
-        // guidance for URI design but does not change the syntax):
-        //
-        // ```
-        // absolute-path = 1*( "/" segment )
-        // segment       = *pchar
-        // query         = *( pchar / "/" / "?" )
-        //
-        // pchar         = unreserved / pct-encoded / sub-delims / ":" / "@"
-        // pct-encoded   = "%" HEXDIG HEXDIG
-        //
-        // unreserved    = ALPHA / DIGIT / "-" / "." / "_" / "~"
-        // reserved      = gen-delims / sub-delims
-        // gen-delims    = ":" / "/" / "?" / "#" / "[" / "]" / "@"
-        // sub-delims    = "!" / "$" / "&" / "'" / "(" / ")"
-        //               / "*" / "+" / "," / ";" / "="
-        // ```
-        //
-        // In other words, the literal byte set allowed on the wire is:
-        //
-        // ```
-        //   ALPHA          %x41-5A / %x61-7A      ; A–Z a–z
-        //   DIGIT          %x30-39                ; 0–9
-        //   unreserved     "-" "." "_" "~"
-        //   gen-delims     ":" "/" "?" "#" "[" "]" "@"
-        //   sub-delims     "!" "$" "&" "'" "(" ")" "*" "+" "," ";" "="
-        //   pct-encoded    "%" HEXDIG HEXDIG      ; escape for anything else
-        // ```
-        //
-        // Everything outside this set — SP, CTLs (%x00-1F / %x7F), non-ASCII (%x80-FF),
-        // and `" < > \ ^ ` { | }` — MUST be percent-encoded. Bare CR, LF, or NUL in
-        // the request-target MUST be rejected (request smuggling / response splitting).
-
         uri.utf8.allSatisfy { byte in
             switch byte {
-            case  // unreserved
-            //   - ALPHA
+            case
             UInt8(ascii: "A")...UInt8(ascii: "Z"), UInt8(ascii: "a")...UInt8(ascii: "z"),
-                //   - DIGIT
                 UInt8(ascii: "0")...UInt8(ascii: "9"),
-                //   - extra characters
                 UInt8(ascii: "-"), UInt8(ascii: "."), UInt8(ascii: "_"), UInt8(ascii: "~"),
-                // gen-delims
                 UInt8(ascii: ":"), UInt8(ascii: "/"), UInt8(ascii: "?"), UInt8(ascii: "#"),
                 UInt8(ascii: "["), UInt8(ascii: "]"), UInt8(ascii: "@"),
-                // sub-delims
                 UInt8(ascii: "!"), UInt8(ascii: "$"), UInt8(ascii: "&"), UInt8(ascii: "'"),
                 UInt8(ascii: "("), UInt8(ascii: ")"), UInt8(ascii: "*"), UInt8(ascii: "+"),
                 UInt8(ascii: ","), UInt8(ascii: ";"), UInt8(ascii: "="),
-                // pct-encoded
                 UInt8(ascii: "%"):
                 return true
             default:
@@ -124,23 +66,12 @@ public final class NIOHTTPRequestHeadersValidator: ChannelOutboundHandler, Remov
     }
 }
 
-/// A ChannelHandler to validate that outbound response headers are spec-compliant.
-///
-/// The HTTP RFCs constrain the bytes that are validly present within a HTTP/1.1 header block.
-/// ``NIOHTTPResponseHeadersValidator`` polices this constraint and ensures that only valid header blocks
-/// are emitted on the network. If a header block is invalid, then ``NIOHTTPResponseHeadersValidator``
-/// will send a ``HTTPParserError/invalidHeaderToken``.
-///
-/// ``NIOHTTPResponseHeadersValidator`` will also validate that the HTTP trailers are within specification,
-/// if they are present.
 public final class NIOHTTPResponseHeadersValidator: ChannelOutboundHandler, RemovableChannelHandler {
     public typealias OutboundIn = HTTPServerResponsePart
     public typealias OutboundOut = HTTPServerResponsePart
 
     private enum State {
-        /// Validating response parts.
         case validating
-        /// Dropping all response parts. This is a terminal state.
         case dropping
     }
 
@@ -165,7 +96,6 @@ public final class NIOHTTPResponseHeadersValidator: ChannelOutboundHandler, Remo
             context.write(data, promise: promise)
 
         case (.end(let trailers), .validating):
-            // No trailers are always valid trailers.
             if trailers?.areValidToSend ?? true {
                 context.write(data, promise: promise)
             } else {
@@ -187,7 +117,6 @@ extension NIOHTTPRequestHeadersValidator: Sendable {}
 extension NIOHTTPResponseHeadersValidator: Sendable {}
 
 extension HTTPMethod {
-    /// Whether these HTTPHeaders are valid to send on the wire.
     var isValidToSend: Bool {
         switch self {
         case .GET,
@@ -227,35 +156,7 @@ extension HTTPMethod {
             true
 
         case .RAW(let value):
-            // The spec in [RFC 9110](https://httpwg.org/specs/rfc9110.html#method.overview) defines the valid
-            // characters as the following:
-            //
-            // ```
-            // method = token
-            //
-            // token          = 1*tchar
-            //
-            // tchar          = "!" / "#" / "$" / "%" / "&" / "'" / "*"
-            //                / "+" / "-" / "." / "^" / "_" / "`" / "|" / "~"
-            //                / DIGIT / ALPHA
-            //                ; any VCHAR, except delimiters
-
-            value.utf8.allSatisfy { byte in
-                switch byte {
-                case  // ALPHA
-                UInt8(ascii: "A")...UInt8(ascii: "Z"), UInt8(ascii: "a")...UInt8(ascii: "z"),
-                    // DIGIT
-                    UInt8(ascii: "0")...UInt8(ascii: "9"),
-                    // token
-                    UInt8(ascii: "!"), UInt8(ascii: "#"), UInt8(ascii: "$"), UInt8(ascii: "%"),
-                    UInt8(ascii: "&"), UInt8(ascii: "'"), UInt8(ascii: "*"), UInt8(ascii: "+"),
-                    UInt8(ascii: "-"), UInt8(ascii: "."), UInt8(ascii: "^"), UInt8(ascii: "_"),
-                    UInt8(ascii: "`"), UInt8(ascii: "|"), UInt8(ascii: "~"):
-                    true
-                default:
-                    false
-                }
-            }
+            (try? IETF.RFC.`9110`.Token(value)) != nil
         }
     }
 }
@@ -326,26 +227,7 @@ extension HTTPResponseStatus {
             true
 
         case .custom(_, let reasonPhrase):
-            // The spec in [RFC 9112](https://datatracker.ietf.org/doc/html/rfc9112#section-4) defines the valid
-            // characters as the following:
-            //
-            // ```
-            // reason-phrase = 1*( HTAB / SP / VCHAR / obs-text )
-            //
-            // obs-text      = %x80-FF
-            // ```
-
-            reasonPhrase.utf8.allSatisfy { byte in
-                switch byte {
-                case 9,  // HTAB
-                    32,  // SP
-                    33...126,  // VCHAR
-                    128...255:  // obs-text
-                    return true
-                default:
-                    return false
-                }
-            }
+            (try? IETF.RFC.`9110`.Field.Value(reasonPhrase)) != nil
         }
     }
 }

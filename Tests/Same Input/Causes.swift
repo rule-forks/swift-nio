@@ -183,6 +183,16 @@ extension Case {
                 return input
             }
         ),
+        (
+            "an empty method or field name in a checked message",
+            { input in
+                var input = input
+                if input.written.method.isEmpty { input.written.method = "GET" }
+                input.written.fields.removeAll { $0.0.isEmpty }
+                input.written.trailers.removeAll { $0.0.isEmpty }
+                return input
+            }
+        ),
         ("a session ID over 32 bytes", { input in input.changed { $0.session = min($0.session, 32) } }),
         ("an empty or odd list of cipher suites", { input in input.changed { $0.suites = [0x13, 1] } }),
         ("no compression method", { input in input.changed { $0.compression = [0] } }),

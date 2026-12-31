@@ -10,6 +10,8 @@ Same(
         ("read a response", { input in try input.response.read() }),
         ("write a request", { input in try input.written.request() }),
         ("write a response", { input in try input.written.response() }),
+        ("write a checked request", { input in try input.written.request(isChecked: true) }),
+        ("write a checked response", { input in try input.written.response(isChecked: true) }),
         ("read frames", { input in try input.frames.read() }),
         ("write frames", { input in try input.frames.write() }),
         ("accept a socket key", { input in try input.frames.accept() }),

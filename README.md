@@ -4,7 +4,7 @@ A fork of [apple/swift-nio](https://github.com/apple/swift-nio) 2.106.1: its API
 
 The original is the work of apple, under the Apache 2.0 licence, and is available at the link above. Its code in this fork keeps that licence and its notice (`LICENSE-APACHE` and `NOTICE`). rule.codes' own code is under the AGPL 3.0 only, so the package as a whole is under the AGPL 3.0 (`LICENSE`), or under the [commercial licence](https://rule.codes/licence), which is not on sale yet.
 
-The API of Apple's [swift-nio](https://github.com/apple/swift-nio) 2.106.1. The fork is in preparation: the eight steps of its making are done.
+The API of Apple's [swift-nio](https://github.com/apple/swift-nio) 2.106.1. NIO's model (event loops, futures, channels, `ByteBuffer`) is Apple's code; much of what works beneath it is rule.codes'.
 
 | Apple's name | What gives it here |
 |---|---|
@@ -12,6 +12,8 @@ The API of Apple's [swift-nio](https://github.com/apple/swift-nio) 2.106.1. The 
 | `NIOLock`, `NIOLockedValueBox`, `Lock`, `ConditionLock` | rule.codes' `Kernel.Thread.Mutex` and `Kernel.Thread.Condition` of [kernel](https://github.com/rule-codes/kernel) |
 | `Deque` | [rule-forks/swift-collections](https://github.com/rule-forks/swift-collections) |
 | the WebSocket frame header and the accept key | rule.codes' [IETF RFC 6455](https://github.com/rule-codes/ietf-rfc-6455) and [NIST FIPS 180](https://github.com/rule-codes/nist-fips-180) |
+| reading and writing HTTP/1 messages | rule.codes' [IETF RFC 9112](https://github.com/rule-codes/ietf-rfc-9112) |
+| the check of field names, field values, methods and reason phrases before they are sent | rule.codes' [IETF RFC 9110](https://github.com/rule-codes/ietf-rfc-9110) |
 | the ClientHello and server name of `SNIHandler` | rule.codes' [IETF RFC 8446](https://github.com/rule-codes/ietf-rfc-8446) and [IETF RFC 6066](https://github.com/rule-codes/ietf-rfc-6066) |
 | the selector of `NIOPosix` over epoll and kqueue | `Kernel.Event.Source` of [kernel](https://github.com/rule-codes/kernel); the event loop above it is Apple's |
 | the socket calls of `NIOPosix`: socket, bind, listen, accept, connect, options, names, pairs, reads, writes and messages | [iso-9945](https://github.com/rule-codes/iso-9945) and [posix](https://github.com/rule-codes/posix) |
@@ -28,7 +30,11 @@ The API of Apple's [swift-nio](https://github.com/apple/swift-nio) 2.106.1. The 
 
 NIO's own code takes no swift-atomics here: it uses Swift's `Synchronization.Atomic`. The tests use [rule-forks/swift-atomics](https://github.com/rule-forks/swift-atomics).
 
-This package declares version 27 for each Apple platform, because the packages below it do.
+This package declares version 27 for each Apple platform, because the packages below it do. A package that uses it on Apple's platforms must declare them too, or SwiftPM refuses the build:
+
+```swift
+platforms: [.macOS(.v27), .iOS(.v27), .tvOS(.v27), .watchOS(.v27), .visionOS(.v27)],
+```
 
 ## Use it in place of the original
 
@@ -93,6 +99,7 @@ The test of equal input in `Tests/Same Input` gives both packages the same HTTP 
 - input `a successful response to CONNECT`: the tunnel's bytes are not read as HTTP (RFC 9112 6.3)
 - input `an error in a head that does not end`: most errors of a head are reported once the head is whole
 - input `bytes after a refused switch in the same read`: Apple's decoder reports bytes in the same read as a 101 that names no protocol only when the connection closes, and this one as soon as it reads them
+- input `an empty method or field name in a checked message`: `NIOHTTPRequestHeadersValidator` and `NIOHTTPResponseHeadersValidator` refuse it, since a token has at least one character (RFC 9110 5.6.2)
 - input `a session ID over 32 bytes`: a malformed ClientHello (RFC 8446 4.1.2)
 - input `an empty or odd list of cipher suites`: a malformed ClientHello (RFC 8446 4.1.2)
 - input `no compression method`: a malformed ClientHello (RFC 8446 4.1.2)
@@ -103,7 +110,7 @@ The test of equal input in `Tests/Same Input` gives both packages the same HTTP 
 
 A thread name longer than the system allows is cut to the longest whole characters that fit, where Apple's cuts to 15 characters on Linux and gives no name at all when the bytes do not fit. No test of Apple's reaches this.
 
-## What is kept from swift-nio
+## What is kept from swift-nio 2.106.1
 
 - `Sources/CNIOAtomics`: Apple's C atomics, under the deprecated `UnsafeAtomic`, `UnsafeEmbeddedAtomic`, `AtomicBox`, `Atomic` and `NIOAtomic`; rule.codes has no atomic cell of these shapes
 - `Sources/CNIODarwin`: declarations of the platform that NIO calls
@@ -114,7 +121,10 @@ A thread name longer than the system allows is cut to the longest whole characte
 - `Sources/CNIOWASI`: declarations of the platform that NIO calls
 - `Sources/CNIOWindows`: declarations of the platform that NIO calls
 - `Sources/NIO`: the umbrella re-export
-- `Sources/NIOCore`: NIO's own model: event loops, futures, channels, the pipeline and ByteBuffer
+- `Sources/NIOConcurrencyHelpers/NIOAtomic.swift`: the deprecated atomics over `CNIOAtomics`, for the reason given there
+- `Sources/NIOConcurrencyHelpers/atomics.swift`: the deprecated atomics over `CNIOAtomics`, for the reason given there
+- `Sources/NIOCore`: NIO's own model: event loops, futures, channels, the pipeline and ByteBuffer. [thread](https://github.com/rule-codes/thread), [async](https://github.com/rule-codes/async) and [stream](https://github.com/rule-codes/stream) serve the same needs with `async` calls, not with callbacks on an event loop, and no type of rule.codes has a reader and a writer index over shared bytes
+- `Sources/NIOCore/CircularBuffer.swift`: NIO's ring. The copyable ring of [buffer](https://github.com/rule-codes/buffer) allocates twice, for its box and for its elements, where NIO's allocates once, and NIO makes one for each channel
 - `Sources/NIOEmbedded`: NIO's embedded loop and channel, over its own model
 - `Sources/NIOFS`: the file system over `rule-forks/swift-system`; its system calls without a match in rule.codes (`openat`, `stat`, `readlink`, extended attributes, directory and tree walks among them) are Apple's. So are its file operations, which [file-system](https://github.com/rule-codes/file-system) does not give the same: a copy asks an asynchronous callback about each item, a removal returns how many items it deleted, and a walk gives each folder before and after its contents
 - `Sources/NIOFSFoundationCompat`: conversions of NIO types for Foundation
@@ -122,17 +132,17 @@ A thread name longer than the system allows is cut to the longest whole characte
 - `Sources/NIOFoundationCompat`: conversions of NIO types for Foundation
 - `Sources/NIOFoundationEssentialsCompat`: conversions of NIO types for Foundation
 - `Sources/NIOHTTP1`: NIO's HTTP types and handlers, and the framing headers it chooses. `HTTPDecoder.swift` reads and `HTTPEncoder.swift` writes through `ietf-rfc-9112`
-- `Sources/NIOPosix`: the event loop, channels, resolver protocol, thread pool and `NIOThread`. On Linux and Apple's platforms the selector stands on `Kernel.Event.Source`, in `SelectorSource.swift`, and the socket calls on rule.codes' packages, in `Posix+SystemCalls.swift` The host name lookup is `domain-name-system`'s
+- `Sources/NIOPosix`: the event loop, channels, resolver protocol, thread pool and `NIOThread`. On Linux and Apple's platforms the selector stands on `Kernel.Event.Source`, in `SelectorSource.swift`, and the socket calls on rule.codes' packages, in `Posix+SystemCalls.swift`. The host name lookup is `domain-name-system`'s
 - `Sources/NIOPosix/GetaddrinfoResolver.swift`: the resolver's futures and queue, and `getaddrinfo` itself on Android, FreeBSD, OpenBSD and Windows
 - `Sources/NIOPosix/ThreadPosix.swift`: the shape of `NIOThread`'s operations, whose handle holds a `pthread_t`, and the pthread calls on Android, FreeBSD and OpenBSD. On Linux and Apple's platforms `Kernel.Thread` makes the calls
 - `Sources/NIOPosix/LinuxCPUSet.swift`: NIO's set of CPU ids, and the pthread calls on Android. On Linux `Kernel.Thread.Affinity` reads and sets the set
 - `Sources/NIOPosix/NIOThreadPool.swift`: NIO's thread pool, whose callback form, unbounded queue and pinning `Thread.Pool` of rule-codes/thread does not have; its threads are `NIOThread`s
 - `Sources/NIOPosix/System.swift`: the socket calls on Android, FreeBSD and OpenBSD, for which rule.codes has none; on every platform the calls on files and folders, `fcntl` and `poll`, whose types (`stat`, `dirent`, `pollfd`) NIO's callers hold; and Apple's `sendmsg_x` and `recvmsg_x`, which are no public call of Darwin
-- `Sources/NIOPosix/BSDSocketAPIWindows.swift`: the sockets on Windows. `Windows.Kernel.Socket` of rule.codes was not compared with it
+- `Sources/NIOPosix/BSDSocketAPIWindows.swift`: the sockets on Windows. The sockets of [microsoft-windows-32](https://github.com/rule-codes/microsoft-windows-32) own their handle and cannot borrow the one NIO holds, and they have no message with control data (`WSARecvMsg`, `WSASendMsg`), no file sent to a socket (`TransmitFile`) and no public option of any type
 - `Sources/NIOPosix/ControlMessage.swift`: the walk over control messages in NIO's own buffer, which Apple's tests read. The congestion marks in them are iso-9945's
 - `Sources/NIOPosix/VsockAddress.swift`: vsock on Android and on Apple's platforms other than macOS, and the machine's own context on macOS, for which apple-darwin has no call
 - `Sources/NIOCore/SocketAddresses.swift`: NIO's address type, whose public cases hold the C library's `sockaddr` structures
-- `Sources/NIOPosix/SelectorWSAPoll.swift`: the selector on Windows. `Kernel.Event.Source` is made of epoll and kqueue and does not serve Windows
+- `Sources/NIOPosix/SelectorWSAPoll.swift`: the selector on Windows. `Kernel.Event.Source` is made of epoll and kqueue and does not serve Windows, and the `WSAPoll` of microsoft-windows-32 waits for two sockets, not for a list
 - `Sources/NIOPosix/SelectorEpoll.swift`: the selector on Android, for which kernel builds no `Kernel.Event.Source`
 - `Sources/NIOPosix/SelectorKqueue.swift`: the selector on OpenBSD, for which kernel builds no `Kernel.Event.Source`
 - `Sources/NIOPosix/SelectorUring.swift`: the io_uring selector, built only with `-DSWIFTNIO_USE_IO_URING` and liburing. It changes the events of a running multishot poll in place; the readiness operation of `Kernel.Completion` can only be cancelled and submitted again, so this stays Apple's
@@ -141,7 +151,7 @@ A thread name longer than the system allows is cut to the longest whole characte
 - `Sources/NIOTestUtils`: NIO's test helpers, over its own model
 - `Sources/NIOWebSocket`: NIO's WebSocket handlers, frame type, masking and upgraders. The frame header is read and written through `ietf-rfc-6455`
 - `Sources/_NIOConcurrency`: an empty compatibility module
-- `Sources/_NIODataStructures`: NIO's heap and priority queue; a later step judges them against rule.codes
+- `Sources/_NIODataStructures`: NIO's priority queue, from which a cancelled task is removed wherever it stands; the heap of [heap](https://github.com/rule-codes/heap) gives up only its smallest element. And an array that holds one element without allocating, which rule.codes does not have as a copyable collection
 - `Sources/_NIOFileSystem`: the file system's older copy, kept as `NIOFS` is
 - `Sources/_NIOFileSystemFoundationCompat`: conversions of NIO types for Foundation
 

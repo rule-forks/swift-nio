@@ -31,18 +31,20 @@ struct Written {
 
     var text: String { "\(method.debugDescription) \(uri.debugDescription) \(code) 1.\(minor) \(fields) \(bodies.map(\.count)) \(trailers)" }
 
-    func request() throws -> String {
+    func request(isChecked: Bool = false) throws -> String {
         let channel = EmbeddedChannel()
         try channel.pipeline.syncOperations.addHandler(HTTPRequestEncoder())
+        if isChecked { try channel.pipeline.syncOperations.addHandler(NIOHTTPRequestHeadersValidator()) }
         let version = HTTPVersion(major: 1, minor: minor)
         var head = HTTPRequestHead(version: version, method: HTTPMethod(rawValue: method), uri: uri)
         head.headers = HTTPHeaders(fields)
         return try written(channel, HTTPClientRequestPart.head(head), body: { .body(.byteBuffer($0)) }, end: { .end($0) })
     }
 
-    func response() throws -> String {
+    func response(isChecked: Bool = false) throws -> String {
         let channel = EmbeddedChannel()
         try channel.pipeline.syncOperations.addHandler(HTTPResponseEncoder())
+        if isChecked { try channel.pipeline.syncOperations.addHandler(NIOHTTPResponseHeadersValidator()) }
         let version = HTTPVersion(major: 1, minor: minor)
         var head = HTTPResponseHead(version: version, status: .init(statusCode: code))
         head.headers = HTTPHeaders(fields)
