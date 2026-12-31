@@ -22,19 +22,23 @@ final class LockStorage<Value> {
     @usableFromInline
     var value: Value
 
-    #if DEBUG && !os(Windows)
-        let mutex: Kernel.Thread.Mutex.Checked
-    #else
+    #if os(Windows)
         let mutex: Kernel.Thread.Mutex
+    #elseif DEBUG
+        let mutex: Kernel.Thread.Mutex.Inline.Checked
+    #else
+        let mutex: Kernel.Thread.Mutex.Inline
     #endif
 
     @usableFromInline
     init(value: Value) {
         self.value = value
-        #if DEBUG && !os(Windows)
-            self.mutex = Kernel.Thread.Mutex.Checked()
-        #else
+        #if os(Windows)
             self.mutex = Kernel.Thread.Mutex()
+        #elseif DEBUG
+            self.mutex = Kernel.Thread.Mutex.Inline.Checked()
+        #else
+            self.mutex = Kernel.Thread.Mutex.Inline()
         #endif
     }
 }
