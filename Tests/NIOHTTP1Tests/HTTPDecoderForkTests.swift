@@ -78,6 +78,28 @@ final class HTTPDecoderForkTests: XCTestCase {
         XCTAssertEqual(try self.error(response: response), .invalidConstant)
     }
 
+    func testAConnectRequestHasNoContent() throws {
+        for fields in ["Content-Length: 2", "Transfer-Encoding: chunked"] {
+            let channel = EmbeddedChannel(handler: ByteToMessageHandler(HTTPRequestDecoder()))
+            defer { _ = try? channel.finish() }
+            try channel.writeInbound(ByteBuffer(string: "CONNECT a:80 HTTP/1.1\r\n\(fields)\r\n\r\nab"))
+            guard case .head = try channel.readInbound(as: HTTPServerRequestPart.self) else { return XCTFail("no head") }
+            XCTAssertEqual(try channel.readInbound(as: HTTPServerRequestPart.self), .end(nil), fields)
+            XCTAssertNil(try channel.readInbound(as: HTTPServerRequestPart.self), fields)
+        }
+    }
+
+    func testEmptyLinesAfterASwitchWithoutTheHeadersOfAnUpgradeAreSkipped() throws {
+        let response = "HTTP/1.1 101 Switching Protocols\r\n\r\n\r\n\r\n"
+        let channel = EmbeddedChannel()
+        try channel.pipeline.syncOperations.addHandler(HTTPRequestEncoder())
+        try channel.pipeline.syncOperations.addHandler(ByteToMessageHandler(HTTPResponseDecoder()))
+        try channel.writeOutbound(HTTPClientRequestPart.head(.init(version: .http1_1, method: .GET, uri: "/")))
+        XCTAssertNoThrow(try channel.writeInbound(ByteBuffer(string: response)))
+        channel.pipeline.fireChannelInactive()
+        XCTAssertNoThrow(try channel.throwIfErrorCaught())
+    }
+
     func testTargetsThatFormsSendAreRead() throws {
         XCTAssertNil(try self.error(request: "GET /?a[]=1|2 HTTP/1.1\r\n\r\n"))
     }

@@ -4,7 +4,7 @@ A fork of [apple/swift-nio](https://github.com/apple/swift-nio) 2.106.1: its API
 
 The original is the work of apple, under the Apache 2.0 licence, and is available at the link above. Its code in this fork keeps that licence and its notice (`LICENSE-APACHE` and `NOTICE`). rule.codes' own code is under the AGPL 3.0 only, so the package as a whole is under the AGPL 3.0 (`LICENSE`), or under the [commercial licence](https://rule.codes/licence), which is not on sale yet.
 
-The API of Apple's [swift-nio](https://github.com/apple/swift-nio) 2.106.1. The fork is in preparation: the first six of eight steps are done.
+The API of Apple's [swift-nio](https://github.com/apple/swift-nio) 2.106.1. The fork is in preparation: the eight steps of its making are done.
 
 | Apple's name | What gives it here |
 |---|---|
@@ -70,6 +70,36 @@ The accept key of the WebSocket handshake is hashed by `rule-codes/nist-fips-180
 - missing `CNIOSHA1.*`: the SHA-1 of Apple's WebSocket upgraders, which no product offered
 
 `SNIHandler` reads the ClientHello and the server name as RFC 8446 and RFC 6066 lay them out, where Apple's reader passes over more. It reports `.fallback`, and Apple's a host name, for a ClientHello with a session ID over 32 bytes, an empty or odd list of cipher suites, no compression method or a malformed extension anywhere; for a server name list with two host names, a malformed entry or bytes after it; and for a host name that is empty or ends in a dot. No test of Apple's reaches these cases.
+
+A chunk extension that RFC 9112 7.1.1 does not produce is refused, so `;a=` and `;;a`, which Apple's decoder reads, fail. Blanks before and after the semicolon are read (RFC 9112's `BWS`), where Apple's refuses them.
+
+The test of equal input in `Tests/Same Input` gives both packages the same HTTP messages, WebSocket frames, ClientHellos, socket calls and file operations. Each difference it finds comes from one of these causes:
+
+- input `a request target that RFC 9112 refuses`: a `#`, a `%` that begins no encoding, a space, or a `CONNECT` target without a host and port (RFC 9112 3.2)
+- input `Transfer-Encoding in HTTP/1.0`: the framing is refused (RFC 9112 6.1)
+- input `a transfer coding that does not end in chunked`: a request's length cannot be read (RFC 9112 6.3)
+- input `an absolute target of a scheme and a port`: `a:80` outside `CONNECT` is an absolute URI (RFC 3986 4.3)
+- input `whitespace around the semicolon of a chunk extension`: the grammar allows it (RFC 9112 7.1.1)
+- input `a chunk extension that RFC 9112 does not produce`: the grammar has a token after each semicolon and a value after each `=` (RFC 9112 7.1.1)
+- input `a minor version above 1`: it is read as HTTP/1.1 is (RFC 9110 2.5)
+- input `spaces after a field value`: they are no part of the value (RFC 9112 5)
+- input `a status code below 100`: no status code (RFC 9110 15)
+- input `length fields on a response that has no body`: the response ends at its head whatever they say (RFC 9112 6.3)
+- input `the connection kept after a response to HEAD without a length`: the response has no body, so nothing waits for the close, which Apple's decoder reports (RFC 9112 6.3)
+- input `a Transfer-Encoding that is no list of codings`: the field's value is a list of tokens (RFC 9112 6.1)
+- input `an empty Transfer-Encoding line`: an empty member of a list is ignored (RFC 9110 5.6.1.2)
+- input `chunked applied twice`: refused (RFC 9112 6.1)
+- input `close beside keep-alive in HTTP/1.0`: the connection does not persist (RFC 9112 9.3)
+- input `a successful response to CONNECT`: the tunnel's bytes are not read as HTTP (RFC 9112 6.3)
+- input `an error in a head that does not end`: most errors of a head are reported once the head is whole
+- input `bytes after a refused switch in the same read`: Apple's decoder reports bytes in the same read as a 101 that names no protocol only when the connection closes, and this one as soon as it reads them
+- input `a session ID over 32 bytes`: a malformed ClientHello (RFC 8446 4.1.2)
+- input `an empty or odd list of cipher suites`: a malformed ClientHello (RFC 8446 4.1.2)
+- input `no compression method`: a malformed ClientHello (RFC 8446 4.1.2)
+- input `a malformed extension`: a malformed ClientHello (RFC 8446 4.2)
+- input `a second host name or a malformed entry`: a malformed server name list (RFC 6066 3)
+- input `a host name that is empty or ends in a dot`: no host name (RFC 6066 3)
+- input `another message`: an error is reported with another `HTTPParserError` case
 
 A thread name longer than the system allows is cut to the longest whole characters that fit, where Apple's cuts to 15 characters on Linux and gives no name at all when the bytes do not fit. No test of Apple's reaches this.
 

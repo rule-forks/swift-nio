@@ -48,6 +48,8 @@ struct HTTPMessageReader {
     private var closesAfterMessage = false
     private var isRefusedSwitch = false
     private var hasSwitched = false
+    private var endsAtHead = false
+    private var hasEmptyLineAfterSwitch = false
     private var fieldCount = 0
     private var fieldListSize = 0
 
@@ -76,8 +78,17 @@ struct HTTPMessageReader {
     }
 
     mutating func next(_ buffer: inout ByteBuffer) throws -> Part? {
+        if self.endsAtHead {
+            self.endsAtHead = false
+            return .end(nil, leavesHTTP: true)
+        }
         while true {
-            if self.isRefusedSwitch, self.hasSwitched, buffer.readableBytes > 0 { throw HTTPParserError.invalidConstant }
+            if self.isRefusedSwitch, self.hasSwitched {
+                let count = buffer.readableBytes
+                Self.skipEmptyLines(&buffer)
+                if buffer.readableBytes < count { self.hasEmptyLineAfterSwitch = true }
+                if buffer.readableBytes > 0 { throw HTTPParserError.invalidConstant }
+            }
             if self.isBetweenMessages {
                 Self.skipEmptyLines(&buffer)
                 guard !self.closesAfterMessage || buffer.readableBytes == 0 else {
@@ -101,6 +112,7 @@ struct HTTPMessageReader {
     }
 
     mutating func end(_ buffer: ByteBuffer) throws -> Part? {
+        if self.isRefusedSwitch, self.hasEmptyLineAfterSwitch { return nil }
         guard !self.isRefusedSwitch else { throw HTTPParserError.invalidEOFState }
         var rest = buffer
         Self.skipEmptyLines(&rest)
@@ -195,7 +207,9 @@ struct HTTPMessageReader {
             try Self.requireCarriageReturns(buffer, count: consumed)
             buffer.moveReaderIndex(forwardBy: consumed)
             self.isBetweenMessages = false
-            return .request(try self.request(head))
+            let request = try self.request(head)
+            self.endsAtHead = request.method == .CONNECT
+            return .request(request)
 
         case .responseHead(let head):
             try Self.requireCarriageReturns(buffer, count: consumed)
