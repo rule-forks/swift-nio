@@ -12,6 +12,9 @@
 //
 //===----------------------------------------------------------------------===//
 
+// Changed by rule.codes: the event source that `SelectorSource.swift` reads is `final`, since it is
+// noncopyable and is otherwise read through an accessor whose frame is allocated at every use.
+
 #if !os(WASI)
 
 import NIOConcurrencyHelpers
@@ -191,7 +194,7 @@ internal class Selector<R: Registration> {
 
     // Here we add the stored properties that are used by the specific backends
     #if canImport(Darwin) || (os(Linux) && !SWIFTNIO_USE_IO_URING)
-    var source: Kernel.Event.Source?
+    final var source: Kernel.Event.Source?
     var wakeupChannel: Kernel.Wakeup.Channel?
     var sourceIDs = [CInt: Kernel.Event.ID]()
     var sourceDescriptors = [Kernel.Event.ID: CInt]()
